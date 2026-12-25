@@ -51,6 +51,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (XZ movement only, relative to the camera's yaw) |
 | `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
+| `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
@@ -67,16 +68,25 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `core/AssetLoader` | Loads the glTF models once per page, scales them and hands out copies | Landed |
 | `entities/AnimatedModel` | One entity's copy: own materials, idle and walk animation | Landed |
 | `entities/HitFlash` | Hit flash on the materials of a model or a fallback shape | Landed |
+| `core/bakePose` | Freezes a model into one geometry without bones, for instancing | Landed |
+| `entities/EnemyView` | An `AnimatedModel` lent to one enemy after another | Landed |
+| `entities/EnemyBatch` | `InstancedMesh` for all motionless enemies of one type | Landed |
 
 - Files, sizes, clip names and the weapon mount are in `data/models.ts`. To add a model, extend
   `ModelId` and `MODELS` and put the GLB file in `public/models/`.
-- `AssetLoader.get()` returns `null` for a missing model and entities must then show a primitive
-  shape: a missing file must never break the game.
+- `AssetLoader.get()` returns `null` for a missing model and a primitive
+  shape must then be shown: a missing file must never break the game.
 - Copies share geometries and textures, which belong to `AssetLoader`. Materials and skeletons
   belong to the copy and are released by `AnimatedModel.dispose()`.
 - Set `mergeParts` for models that appear in crowds: it draws all materials as one mesh with
   vertex colors, which doubled the frame rate at 100 enemies.
-- Enemies are pooled per definition id, because each keeps the model of its type.
+- `Enemy` is state only and never touches the scene. `EnemyRenderSystem` animates at most
+  `MAX_ANIMATED_ENEMIES` visible enemies within `ANIMATED_ENEMY_DISTANCE` of the camera, and draws
+  the others in the model's idle pose with one draw call per type. This took 500 enemies from
+  43 FPS to the 144 FPS cap of the test display (GTX 1660 Ti, 1080p).
+- Views are pooled per model; enemies themselves share one pool.
+- Instances flash through their instance color, which only multiplies: a color channel of exactly
+  0 in a model would stay dark.
 - Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`.
 - Record the source and license of every model in `public/CREDITS.txt`; CC0 only so far.
 

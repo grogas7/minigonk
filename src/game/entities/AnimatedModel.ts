@@ -52,6 +52,12 @@ export class AnimatedModel {
     this.current = next;
   }
 
+  /** Returns to the bind pose, so that the next animation starts without a blend. */
+  stop(): void {
+    this.mixer.stopAllAction();
+    this.current = null;
+  }
+
   /** Jumps to a random moment, so that a crowd does not move in lockstep. */
   randomizePhase(): void {
     if (this.current) {

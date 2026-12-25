@@ -16,6 +16,7 @@ import type { GameEvents } from './game/entities/GameEvents';
 import { Player } from './game/entities/Player';
 import { CollisionSystem } from './game/systems/CollisionSystem';
 import { EnemyAISystem } from './game/systems/EnemyAISystem';
+import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
 import { PickupSystem } from './game/systems/PickupSystem';
@@ -139,7 +140,13 @@ const startRun = (character: CharacterDefinition): void => {
   events.on('camera:shake', ({ intensity, duration }) => orbitCamera.shake(intensity, duration));
 
   const statsSystem = new StatsSystem(events, stats, meta);
-  const spawnSystem = new SpawnSystem(game.scene, player, events, assets);
+  const spawnSystem = new SpawnSystem(player, events);
+  const enemyRenderSystem = new EnemyRenderSystem(
+    game.scene,
+    orbitCamera.camera,
+    spawnSystem.enemies,
+    assets,
+  );
   const projectileSystem = new ProjectileSystem(game.scene, spawnSystem.enemies, events);
   const particleSystem = new ParticleSystem(game.scene, events);
 
@@ -188,7 +195,7 @@ const startRun = (character: CharacterDefinition): void => {
       pauseScreen,
       arena,
       player,
-      spawnSystem,
+      enemyRenderSystem,
       projectileSystem,
       particleSystem,
       damageNumbers,
@@ -210,7 +217,8 @@ const startRun = (character: CharacterDefinition): void => {
   // SpawnSystem) before projectiles and collisions can start new ones, so every flash
   // is rendered at least once. ParticleSystem comes after both to show new bursts in
   // the same frame. The camera follows the position movement has just produced, and the
-  // damage numbers are projected with the camera's new position. Input is event-driven
+  // damage numbers are projected with the camera's new position. EnemyRenderSystem needs it
+  // too, and the final state of the enemies. Input is event-driven
   // and polled by MovementSystem and the camera, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
@@ -223,6 +231,7 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(new PickupSystem(game.scene, player, events));
   game.addUpdater(new MovementSystem(player, input, orbitCamera));
   game.addUpdater(orbitCamera);
+  game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
   game.addUpdater(fpsCounter);
 

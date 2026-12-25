@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MODEL_LOAD_TIMEOUT, MODELS } from '../data/models';
 import type { ModelDefinition, ModelId } from '../data/models';
+import { bakePose } from './bakePose';
 
 /** Animations reach beyond the bind pose that the culling bounds are computed from. */
 const BOUNDS_MARGIN = 1.5;
@@ -11,6 +12,8 @@ const BOUNDS_MARGIN = 1.5;
 type Model = {
   readonly template: THREE.Object3D;
   readonly animations: readonly THREE.AnimationClip[];
+  /** Undefined until it is first needed. */
+  still?: THREE.BufferGeometry | null;
 };
 
 /**
@@ -42,6 +45,36 @@ export class AssetLoader {
 
   getAnimations(id: ModelId): readonly THREE.AnimationClip[] {
     return this.models.get(id)?.animations ?? [];
+  }
+
+  /**
+   * The model in its idle pose, without bones and with its colors per vertex, for drawing
+   * crowds as instances. Shared, so callers must not dispose it.
+   */
+  getStillGeometry(id: ModelId): THREE.BufferGeometry | null {
+    const model = this.models.get(id);
+    if (!model) {
+      return null;
+    }
+    if (model.still === undefined) {
+      const { idleClip } = MODELS[id];
+      model.still = bakePose(
+        cloneSkinned(model.template),
+        model.animations.find(({ name }) => name === idleClip),
+      );
+    }
+    return model.still;
+  }
+
+  /** Of the model's first material. 1, the default of three.js, without a model. */
+  getRoughness(id: ModelId): number {
+    let roughness: number | null = null;
+    this.models.get(id)?.template.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+        roughness ??= node.material.roughness;
+      }
+    });
+    return roughness ?? 1;
   }
 
   private async load(id: ModelId): Promise<void> {

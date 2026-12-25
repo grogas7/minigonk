@@ -1,5 +1,3 @@
-import type * as THREE from 'three';
-import type { AssetLoader } from '../core/AssetLoader';
 import type { EventBus } from '../core/EventBus';
 import type { EnemyDefinition } from '../data/enemies';
 import {
@@ -19,13 +17,10 @@ const MAX_DT = 1 / 30;
 
 /** Owns the living enemies and the pool they are recycled through. */
 export class SpawnSystem {
-  private readonly scene: THREE.Scene;
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
-  private readonly assets: AssetLoader;
   private readonly active: Enemy[] = [];
-  /** By definition id, because an enemy keeps the model of its type. */
-  private readonly pools = new Map<string, Enemy[]>();
+  private readonly pool: Enemy[] = [];
   private elapsed = 0;
   private timeSinceSpawn = 0;
   private waveIndex = 0;
@@ -33,16 +28,9 @@ export class SpawnSystem {
   private boss: Enemy | null = null;
   private nextBossNumber = 1;
 
-  constructor(
-    scene: THREE.Scene,
-    player: Player,
-    events: EventBus<GameEvents>,
-    assets: AssetLoader,
-  ) {
-    this.scene = scene;
+  constructor(player: Player, events: EventBus<GameEvents>) {
     this.player = player;
     this.events = events;
-    this.assets = assets;
     events.on('enemy:died', (enemy) => this.despawn(enemy));
   }
 
@@ -78,7 +66,7 @@ export class SpawnSystem {
     );
   }
 
-  /** Removes an enemy from the scene and the list, and keeps it for reuse. */
+  /** Removes an enemy from the list, and keeps it for reuse. */
   despawn(enemy: Enemy): void {
     const index = this.active.indexOf(enemy);
     if (index === -1) {
@@ -88,23 +76,7 @@ export class SpawnSystem {
     if (enemy === this.boss) {
       this.boss = null;
     }
-    this.scene.remove(enemy.mesh);
-    this.poolOf(enemy.definition).push(enemy);
-  }
-
-  dispose(): void {
-    for (const enemy of [...this.active, ...[...this.pools.values()].flat()]) {
-      enemy.dispose();
-    }
-  }
-
-  private poolOf({ id }: EnemyDefinition): Enemy[] {
-    let pool = this.pools.get(id);
-    if (!pool) {
-      pool = [];
-      this.pools.set(id, pool);
-    }
-    return pool;
+    this.pool.push(enemy);
   }
 
   private advanceWave(): void {
@@ -126,8 +98,7 @@ export class SpawnSystem {
   }
 
   private spawn(definition: EnemyDefinition, xpBonus = 0, hpMultiplier = 1): Enemy {
-    const enemy =
-      this.poolOf(definition).pop() ?? new Enemy(definition, this.events, this.assets);
+    const enemy = this.pool.pop() ?? new Enemy(definition, this.events);
     enemy.reset(definition, xpBonus, hpMultiplier);
 
     const angle = Math.random() * Math.PI * 2;
@@ -135,7 +106,6 @@ export class SpawnSystem {
     enemy.position.z = this.player.position.z + Math.sin(angle) * SPAWN_DISTANCE;
 
     this.active.push(enemy);
-    this.scene.add(enemy.mesh);
     return enemy;
   }
 }

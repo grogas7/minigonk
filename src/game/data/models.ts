@@ -106,3 +106,10 @@ export const ANIMATION_FADE = 0.15; // Seconds to blend from one clip into the n
 
 /** Models that take longer to load are skipped, so that they never block the game. */
 export const MODEL_LOAD_TIMEOUT = 15; // Seconds.
+
+/** Enemies farther from the camera than this are drawn without animation. */
+export const ANIMATED_ENEMY_DISTANCE = 25; // Units.
+/** How much farther an animated enemy may get before it loses its animation. */
+export const ANIMATED_ENEMY_MARGIN = 2; // Units.
+/** Each one costs a draw call and an animation mixer, so only the closest are animated. */
+export const MAX_ANIMATED_ENEMIES = 30;

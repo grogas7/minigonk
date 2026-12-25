@@ -71,3 +71,5 @@ export const BOSS: EnemyDefinition = {
   xp: 20,
   coins: 20,
 };
+
+export const ENEMIES: readonly EnemyDefinition[] = [SLIME, RUNNER, TANK, BOSS];
