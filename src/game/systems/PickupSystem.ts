@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { Terrain } from '../core/Terrain';
-import { XP_ORB_MAGNET_RANGE, XP_ORB_MAGNET_SPEED } from '../data/pickups';
+import { XP_ORB_MAGNET_SPEED } from '../data/pickups';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
@@ -33,7 +33,7 @@ export class PickupSystem {
 
   update(dt: number): void {
     const maxStep = XP_ORB_MAGNET_SPEED * Math.min(dt, MAX_DT);
-    const magnetRange = XP_ORB_MAGNET_RANGE * this.player.stats.pickupRange;
+    const { magnetRange } = this.player.stats;
     const target = this.player.position;
 
     // Backwards, because despawning removes entries during the loop.

@@ -4,8 +4,9 @@ import { pickRandom } from '../core/pickRandom';
 import type { Terrain } from '../core/Terrain';
 import { CHESTS } from '../data/arena';
 import { CHEST_OPEN_DISTANCE, CHEST_SKILL_CHANCE, ITEMS, RARITIES } from '../data/items';
-import type { ItemDefinition } from '../data/items';
+import type { ItemDefinition, ItemRarity } from '../data/items';
 import { Chest } from '../entities/Chest';
+import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { SkillSystem } from './SkillSystem';
@@ -14,6 +15,8 @@ const MAX_DT = 1 / 30;
 
 /** Owns the chests, opens them near the player and hands out what is inside. */
 export class ItemSystem {
+  private readonly scene: THREE.Scene;
+  private readonly terrain: Terrain;
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
   private readonly skills: SkillSystem;
@@ -28,11 +31,14 @@ export class ItemSystem {
     terrain: Terrain,
     skills: SkillSystem,
   ) {
+    this.scene = scene;
+    this.terrain = terrain;
     this.player = player;
     this.events = events;
     this.skills = skills;
     this.chests = CHESTS.map((placement) => new Chest(placement, terrain));
     scene.add(...this.chests.map(({ root }) => root));
+    events.on('enemy:died', this.dropChest);
   }
 
   update(dt: number): void {
@@ -57,6 +63,15 @@ export class ItemSystem {
     }
   }
 
+  /** Only elites leave chests, and only for lucky players. */
+  private readonly dropChest = ({ isElite, position, yaw }: Enemy): void => {
+    if (isElite && Math.random() < this.player.stats.luck) {
+      const chest = new Chest({ x: position.x, z: position.z, yaw }, this.terrain);
+      this.chests.push(chest);
+      this.scene.add(chest.root);
+    }
+  };
+
   private open(chest: Chest): void {
     chest.open();
     this.events.emit('chest:opened', chest);
@@ -64,7 +79,7 @@ export class ItemSystem {
       this.skills.grantRandom();
       return;
     }
-    const item = pickItem();
+    const item = pickItem(this.player.stats.luck);
     if (item) {
       this.collect(item);
     }
@@ -79,14 +94,17 @@ export class ItemSystem {
 }
 
 /** First the rarity by its chance, then any item that has it. */
-function pickItem(): ItemDefinition | undefined {
+function pickItem(luck: number): ItemDefinition | undefined {
   let roll = Math.random();
-  for (const [rarity, { chance }] of Object.entries(RARITIES)) {
-    roll -= chance;
+  for (const rarity of ['epic', 'rare'] as const) {
+    roll -= RARITIES[rarity].chance * (1 + luck);
     if (roll < 0) {
-      return pickRandom(ITEMS.filter((item) => item.rarity === rarity));
+      return pickItemOf(rarity);
     }
   }
-  // The chances can add up to slightly less than 1.
-  return pickRandom(ITEMS);
+  return pickItemOf('common');
+}
+
+function pickItemOf(rarity: ItemRarity): ItemDefinition | undefined {
+  return pickRandom(ITEMS.filter((item) => item.rarity === rarity));
 }

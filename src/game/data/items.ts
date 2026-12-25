@@ -3,7 +3,8 @@ import type { UpgradableStats } from './upgrades';
 export type ItemRarity = 'common' | 'rare' | 'epic';
 
 export type RarityDefinition = {
-  readonly chance: number; // Share of the items found; all of them add up to 1.
+  /** Share of the items found without any luck; all of them add up to 1. */
+  readonly chance: number;
   readonly color: number;
 };
 

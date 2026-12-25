@@ -1,0 +1,153 @@
+import type { StatId, UpgradableStats } from './upgrades';
+
+export type TomeId =
+  | 'damage'
+  | 'fire-rate'
+  | 'crit'
+  | 'area'
+  | 'quantity'
+  | 'health'
+  | 'armor'
+  | 'range'
+  | 'luck'
+  | 'vampire';
+
+/** Offered on level-ups. Every level of a tome applies its effect once more. */
+export type TomeDefinition = {
+  readonly kind: 'tome';
+  readonly id: TomeId;
+  readonly name: string;
+  readonly description: string;
+  readonly icon: string;
+  readonly maxLevel: number;
+  /** Compared on the card, before and after. */
+  readonly shownStats: readonly StatId[];
+  /** Not offered with a weapon that fires none. */
+  readonly needsProjectiles?: boolean;
+  readonly apply: (stats: UpgradableStats) => void;
+};
+
+export const TOMES: readonly TomeDefinition[] = [
+  {
+    kind: 'tome',
+    id: 'damage',
+    name: 'Hasar Kitabı',
+    description: 'Silahın %10 daha fazla hasar verir.',
+    icon: '⚔️',
+    maxLevel: 5,
+    shownStats: ['damage'],
+    apply: (stats) => {
+      stats.damage *= 1.1;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'fire-rate',
+    name: 'Hız Kitabı',
+    description: 'Silahın %10 daha sık vurur.',
+    icon: '⚡',
+    maxLevel: 5,
+    shownStats: ['fireRate'],
+    apply: (stats) => {
+      stats.fireRate *= 1.1;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'crit',
+    name: 'Keskinlik Kitabı',
+    description: '+%8 ihtimalle 2 kat hasar vurursun.',
+    icon: '🗡️',
+    maxLevel: 5,
+    shownStats: ['critChance'],
+    apply: (stats) => {
+      stats.critChance += 0.08;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'area',
+    name: 'Büyüklük Kitabı',
+    description: 'Mermilerin, patlamaların ve auran %15 büyür.',
+    icon: '💥',
+    maxLevel: 5,
+    shownStats: ['areaSize'],
+    apply: (stats) => {
+      stats.areaSize += 0.15;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'quantity',
+    name: 'Çokluk Kitabı',
+    description: 'Her atışta 1 mermi, saçma veya bıçak daha fırlatırsın.',
+    icon: '🔱',
+    maxLevel: 5,
+    shownStats: ['projectileCount'],
+    needsProjectiles: true,
+    apply: (stats) => {
+      stats.quantity += 1;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'health',
+    name: 'Can Kitabı',
+    description: 'Maksimum canın 25 artar ve 25 can yenilersin.',
+    icon: '❤️',
+    maxLevel: 5,
+    shownStats: ['maxHp'],
+    apply: (stats) => {
+      stats.maxHp += 25;
+      stats.hp += 25;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'armor',
+    name: 'Zırh Kitabı',
+    description: 'Aldığın hasar %5 azalır.',
+    icon: '🛡️',
+    maxLevel: 5,
+    shownStats: ['damageReduction'],
+    apply: (stats) => {
+      stats.armor += 0.05;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'range',
+    name: 'Menzil Kitabı',
+    description: 'Silahın %10 daha uzağa erişir, XP %10 daha uzaktan gelir.',
+    icon: '🔭',
+    maxLevel: 5,
+    shownStats: ['range', 'magnetRange'],
+    apply: (stats) => {
+      stats.rangeMult += 0.1;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'luck',
+    name: 'Şans Kitabı',
+    description: 'Elitler +%15 ihtimalle sandık düşürür, nadir eşyalar %15 sıklaşır.',
+    icon: '🍀',
+    maxLevel: 5,
+    shownStats: ['luck'],
+    apply: (stats) => {
+      stats.luck += 0.15;
+    },
+  },
+  {
+    kind: 'tome',
+    id: 'vampire',
+    name: 'Vampir Kitabı',
+    description: 'Düşmanlardan aldığın canın %2’si sana geçer.',
+    icon: '🦇',
+    maxLevel: 5,
+    shownStats: ['lifesteal'],
+    apply: (stats) => {
+      stats.lifesteal += 0.02;
+    },
+  },
+];

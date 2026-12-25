@@ -4,6 +4,7 @@ import type { UpgradableStats } from './upgrades';
 export type MetaUpgradeDefinition = {
   readonly id: string;
   readonly name: string;
+  readonly icon: string;
   readonly description: string;
   readonly maxLevel: number;
   readonly baseCost: number; // Coins for the first level.
@@ -15,6 +16,7 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
   {
     id: 'starting-damage',
     name: 'Başlangıç Hasarı',
+    icon: '⚔️',
     description: 'Seviye başına +2 hasar.',
     maxLevel: 5,
     baseCost: 30,
@@ -26,6 +28,7 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
   {
     id: 'starting-hp',
     name: 'Başlangıç Canı',
+    icon: '❤️',
     description: 'Seviye başına +15 maksimum can.',
     maxLevel: 5,
     baseCost: 25,
@@ -38,6 +41,7 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
   {
     id: 'move-speed',
     name: 'Hareket Hızı',
+    icon: '👟',
     description: 'Seviye başına +%5 hareket hızı.',
     maxLevel: 5,
     baseCost: 25,
@@ -49,6 +53,7 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
   {
     id: 'coin-bonus',
     name: 'Altın Şansı',
+    icon: '🪙',
     description: 'Seviye başına +%20 altın kazanımı.',
     maxLevel: 5,
     baseCost: 40,

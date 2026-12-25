@@ -1,3 +1,5 @@
+// First, because the style sheets of the screens build on it.
+import './game/ui/theme.css';
 import { AssetLoader } from './game/core/AssetLoader';
 import { AudioManager } from './game/core/AudioManager';
 import { CameraSettings } from './game/core/CameraSettings';
@@ -33,6 +35,7 @@ import { EnrageSystem } from './game/systems/EnrageSystem';
 import { FireflySystem } from './game/systems/FireflySystem';
 import { ImpactSystem } from './game/systems/ImpactSystem';
 import { ItemSystem } from './game/systems/ItemSystem';
+import { LifestealSystem } from './game/systems/LifestealSystem';
 import { LodSystem } from './game/systems/LodSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
@@ -172,9 +175,9 @@ const showMetaShop = (): void => {
     },
     () => {
       uiEvents.emit('ui:click', undefined);
-      new CharacterSelect(CHARACTERS, (character) => {
-        uiEvents.emit('ui:click', undefined);
-        startRun(character);
+      new CharacterSelect(CHARACTERS, {
+        onPick: () => uiEvents.emit('ui:click', undefined),
+        onSelect: startRun,
       });
     },
     openSettings,
@@ -260,7 +263,7 @@ const startRun = (character: CharacterDefinition): void => {
 
   const hud = new Hud(events, player, player, statsSystem, player, skillSystem);
   // Driven by events, so it is not an updater.
-  const upgradeScreen = new UpgradeScreen(events, game, {
+  const upgradeScreen = new UpgradeScreen(events, game, stats, {
     isAvailable: (upgrade) => player.canTakeUpgrade(upgrade),
     onSelect: (upgrade) => {
       uiEvents.emit('ui:click', undefined);
@@ -350,6 +353,7 @@ const startRun = (character: CharacterDefinition): void => {
   // The aura and the camera follow the player's final position, and the damage numbers are
   // projected with the camera's new position. LodSystem and EnemyRenderSystem need it too, and
   // the latter also the final state of the enemies.
+  // LifestealSystem heals for the hits of the frame before the enemies hit back.
   // Input is event-driven and polled by its users, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
@@ -361,6 +365,7 @@ const startRun = (character: CharacterDefinition): void => {
     new WeaponSystem(player, spawnSystem.enemies, projectileSystem, auraSystem, events),
   );
   game.addUpdater(projectileSystem);
+  game.addUpdater(new LifestealSystem(player, events));
   game.addUpdater(enemyProjectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
@@ -381,7 +386,7 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(controlsHint);
 
   game.start();
-  // Still part of the click that chose the character, which browsers require.
+  // Soon enough after the click that chose the character, which browsers require.
   pointerLock.lock();
   audio.playMusic();
 };

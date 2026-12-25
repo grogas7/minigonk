@@ -1,12 +1,24 @@
 import type { EventBus } from '../core/EventBus';
 import type { Game } from '../core/Game';
-import { UPGRADE_CHOICE_COUNT, UPGRADES } from '../data/upgrades';
-import type { UpgradeDefinition } from '../data/upgrades';
+import type { PlayerStats } from '../core/PlayerStats';
+import type { TomeDefinition } from '../data/tomes';
+import { LAST_RESORT, UPGRADE_CHOICE_COUNT, UPGRADES } from '../data/upgrades';
+import type { StatId, UpgradeDefinition } from '../data/upgrades';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import { weaponById } from '../data/weapons';
-import type { GameEvents, PlayerEvolution } from '../entities/GameEvents';
+import type { GameEvents, PlayerEvolution, PlayerProgress } from '../entities/GameEvents';
+import { fadeOut, playPick } from './animations';
+import { createButton, createElement } from './createElement';
+import { createLevelPips } from './createLevelPips';
+import { createStatComparison } from './statLines';
+import './upgradeScreen.css';
 
-const EVOLUTION_COLOR = '#fc3';
+const WEAPON_STATS: readonly StatId[] = ['damage', 'fireRate', 'range', 'projectileCount'];
+const KIND_LABELS: Readonly<Record<UpgradeDefinition['kind'], string>> = {
+  tome: 'Kitap',
+  weapon: 'Silah',
+  bonus: 'Bonus',
+};
 
 export type UpgradeScreenCallbacks = {
   readonly isAvailable: (upgrade: UpgradeDefinition) => boolean;
@@ -16,39 +28,49 @@ export type UpgradeScreenCallbacks = {
   readonly onClose: () => void;
 };
 
+type CardContent = {
+  /** Also decides the color, see `upgradeScreen.css`. */
+  readonly kind: UpgradeDefinition['kind'] | 'evolution';
+  readonly kindLabel: string;
+  readonly icon: string;
+  readonly name: string;
+  readonly description: string;
+  readonly changes: HTMLElement;
+  /** What stands in the upper corner. */
+  readonly level: string | HTMLElement;
+  readonly action: string;
+};
+
 /**
  * Pauses the game on level-up until an upgrade is chosen for every level gained. A level that
  * evolves the weapon shows that instead of a choice.
  */
 export class UpgradeScreen {
-  private readonly element: HTMLDivElement;
-  private readonly title: HTMLHeadingElement;
-  private readonly cards: HTMLDivElement;
+  private readonly element = createElement('div', 'screen screen--overlay upgrade-screen');
   private readonly game: Game;
+  private readonly stats: Readonly<PlayerStats>;
   private readonly callbacks: UpgradeScreenCallbacks;
   /** Level-ups still waiting for a choice, including the one on screen. */
   private pendingChoices = 0;
+  /** The latest one that the player has reached. */
+  private level = 1;
   /** Still to be shown. */
   private evolution: EvolutionDefinition | null = null;
+  /** A choice has been made, and its animation has not ended yet. */
+  private hasChosen = false;
+  private closing: Animation | null = null;
 
-  constructor(events: EventBus<GameEvents>, game: Game, callbacks: UpgradeScreenCallbacks) {
+  constructor(
+    events: EventBus<GameEvents>,
+    game: Game,
+    stats: Readonly<PlayerStats>,
+    callbacks: UpgradeScreenCallbacks,
+  ) {
     this.game = game;
+    this.stats = stats;
     this.callbacks = callbacks;
-
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;inset:0;display:none;flex-direction:column;gap:24px;' +
-      'align-items:center;justify-content:safe center;overflow:auto;color:#fff;' +
-      'background:rgba(0,0,0,0.7);font:16px monospace;';
-
-    this.title = document.createElement('h1');
-    this.title.style.cssText = 'margin:0;font-size:32px;';
-
-    this.cards = document.createElement('div');
-    this.cards.style.cssText = 'display:flex;flex-wrap:wrap;gap:16px;justify-content:center;';
-
-    this.element.append(this.title, this.cards);
-    document.body.appendChild(this.element);
+    this.element.hidden = true;
+    document.body.append(this.element);
 
     events.on('player:levelup', this.onLevelUp);
     events.on('player:evolve', this.onEvolve);
@@ -58,13 +80,14 @@ export class UpgradeScreen {
     this.element.remove();
   }
 
-  private readonly onLevelUp = (): void => {
+  private readonly onLevelUp = ({ level }: PlayerProgress): void => {
+    this.level = level;
     this.pendingChoices++;
     // Further level-ups wait until the choice on screen has been made.
     if (this.pendingChoices === 1) {
       this.game.pause();
       this.showChoices();
-      this.element.style.display = 'flex';
+      this.open();
     }
   };
 
@@ -76,104 +99,157 @@ export class UpgradeScreen {
     }
   };
 
-  private select(upgrade: UpgradeDefinition): void {
-    this.callbacks.onSelect(upgrade);
-    this.finishChoice();
+  private open(): void {
+    // The next level can come while the screen is still fading out.
+    this.closing?.cancel();
+    this.closing = null;
+    this.element.inert = false;
+    this.element.hidden = false;
   }
 
-  private confirmEvolution(): void {
-    this.evolution = null;
-    this.callbacks.onEvolutionConfirmed();
-    this.finishChoice();
-  }
-
-  private finishChoice(): void {
-    this.pendingChoices--;
-    if (this.pendingChoices > 0) {
-      this.showChoices();
-      return;
-    }
-    this.element.style.display = 'none';
+  /** The game goes on at once, below the fading screen. */
+  private close(): void {
+    this.closing = fadeOut(this.element, () => {
+      this.element.hidden = true;
+      this.closing?.cancel();
+      this.closing = null;
+    });
     this.game.resume();
     this.callbacks.onClose();
   }
 
-  private showChoices(): void {
-    if (this.evolution) {
-      this.title.textContent = 'Evrim!';
-      this.title.style.color = EVOLUTION_COLOR;
-      this.cards.replaceChildren(this.createEvolutionCard(this.evolution));
+  /** `apply` takes effect right away; only the screen waits for the animation of the card. */
+  private choose(card: HTMLElement, apply: () => void): void {
+    if (this.hasChosen) {
       return;
     }
-    this.title.textContent = 'Seviye Atladın!';
-    this.title.style.color = '';
-    const available = UPGRADES.filter(this.callbacks.isAvailable);
-    this.cards.replaceChildren(
-      ...pickRandom(available, UPGRADE_CHOICE_COUNT).map((upgrade) => this.createCard(upgrade)),
+    this.hasChosen = true;
+    apply();
+    playPick(card, () => {
+      this.pendingChoices--;
+      if (this.pendingChoices > 0) {
+        this.showChoices();
+      } else {
+        this.close();
+      }
+    });
+  }
+
+  /** Builds everything anew, which also restarts the animations. */
+  private showChoices(): void {
+    this.hasChosen = false;
+    const { evolution } = this;
+    if (evolution) {
+      this.element.replaceChildren(
+        createElement('div', 'upgrade-screen__rays'),
+        createHeader('Evrim!', `${weaponById(evolution.baseWeapon).name} evrimleşti`),
+        createElement('div', 'upgrade-screen__cards', this.createEvolutionCard(evolution)),
+      );
+      return;
+    }
+    const cards = this.pickUpgrades().map((upgrade, index) => this.createCard(upgrade, index));
+    this.element.replaceChildren(
+      createHeader('Seviye Atladın!', `Seviye ${this.level - this.pendingChoices + 1}`),
+      createElement('div', 'upgrade-screen__cards', ...cards),
     );
   }
 
-  private createEvolutionCard(evolution: EvolutionDefinition): HTMLDivElement {
-    const card = document.createElement('div');
-    card.style.cssText =
-      'display:flex;flex-direction:column;gap:20px;box-sizing:border-box;width:min(440px,90vw);' +
-      'padding:36px;text-align:center;background:#3a2c08;border-radius:12px;' +
-      `border:4px solid ${EVOLUTION_COLOR};box-shadow:0 0 48px ${EVOLUTION_COLOR};`;
+  private pickUpgrades(): readonly UpgradeDefinition[] {
+    const available = UPGRADES.filter(this.callbacks.isAvailable);
+    return available.length > 0 ? pickSeveral(available, UPGRADE_CHOICE_COUNT) : [LAST_RESORT];
+  }
 
-    const name = document.createElement('h2');
-    name.textContent = evolution.name.toUpperCase();
-    name.style.cssText = `margin:0;font-size:34px;color:${EVOLUTION_COLOR};`;
-
-    const origin = document.createElement('p');
-    origin.textContent = `${weaponById(evolution.baseWeapon).name} evrimleşti!`;
-    origin.style.cssText = 'margin:0;font-size:20px;';
-
-    const description = document.createElement('p');
-    description.textContent = evolution.description;
-    description.style.cssText = 'margin:0;font-size:14px;';
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Al';
-    button.setAttribute('aria-label', `Al: ${evolution.name}`);
-    button.style.cssText =
-      'padding:14px;font:inherit;font-size:20px;font-weight:bold;cursor:pointer;' +
-      `color:#000;background:${EVOLUTION_COLOR};border:0;border-radius:6px;`;
-    button.addEventListener('click', () => this.confirmEvolution());
-
-    card.append(name, origin, description, button);
+  private createCard(upgrade: UpgradeDefinition, index: number): HTMLButtonElement {
+    const after = this.stats.copy();
+    after.applyUpgrade(upgrade);
+    const shownStats = upgrade.kind === 'weapon' ? WEAPON_STATS : upgrade.shownStats;
+    const { kind, icon, name, description } = upgrade;
+    const card = createCard(
+      {
+        kind,
+        kindLabel: KIND_LABELS[kind],
+        icon,
+        name,
+        description,
+        changes: createStatComparison(shownStats, this.stats, after),
+        level: kind === 'tome' ? this.createLevel(upgrade) : 'Yeni',
+        action: 'Seç',
+      },
+      () => this.choose(card, () => this.callbacks.onSelect(upgrade)),
+    );
+    card.style.setProperty('--index', `${index}`);
     return card;
   }
 
-  private createCard(upgrade: UpgradeDefinition): HTMLDivElement {
-    const card = document.createElement('div');
-    card.style.cssText =
-      'display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:220px;' +
-      'padding:20px;text-align:center;background:#2a2a44;border:2px solid #39f;border-radius:8px;';
+  private createLevel({ id, maxLevel }: TomeDefinition): HTMLSpanElement {
+    const level = this.stats.tomeLevel(id);
+    return createElement(
+      'span',
+      'upgrade-card__level',
+      `Lv ${level}/${maxLevel}`,
+      createLevelPips(level, maxLevel),
+    );
+  }
 
-    const name = document.createElement('h2');
-    name.textContent = upgrade.name;
-    name.style.cssText = 'margin:0;font-size:18px;';
-
-    const description = document.createElement('p');
-    description.textContent = upgrade.description;
-    // Takes the spare height, so the buttons line up across cards.
-    description.style.cssText = 'margin:0;flex:1;font-size:14px;';
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Seç';
-    button.setAttribute('aria-label', `Seç: ${upgrade.name}`);
-    button.style.cssText = 'padding:10px;font:inherit;cursor:pointer;';
-    button.addEventListener('click', () => this.select(upgrade));
-
-    card.append(name, description, button);
+  private createEvolutionCard(evolution: EvolutionDefinition): HTMLButtonElement {
+    const before = this.stats.copy();
+    before.equipWeapon(weaponById(evolution.baseWeapon));
+    const { name, description, evolvedWeapon } = evolution;
+    const card = createCard(
+      {
+        kind: 'evolution',
+        kindLabel: 'Evrim',
+        icon: weaponById(evolvedWeapon).icon,
+        name,
+        description,
+        changes: createStatComparison(['weapon', ...WEAPON_STATS], before, this.stats),
+        level: 'Efsanevi',
+        action: 'Al',
+      },
+      () => {
+        this.choose(card, () => {
+          this.evolution = null;
+          this.callbacks.onEvolutionConfirmed();
+        });
+      },
+    );
     return card;
   }
 }
 
+function createHeader(title: string, subtitle: string): HTMLElement {
+  return createElement(
+    'header',
+    'upgrade-screen__header',
+    createElement('h1', 'title', title),
+    createElement('p', 'subtitle', subtitle),
+  );
+}
+
+/** The whole card is the button. */
+function createCard(content: CardContent, onClick: () => void): HTMLButtonElement {
+  const { kind, kindLabel, level, icon, name, description, changes, action } = content;
+  const card = createButton(
+    `card card--interactive upgrade-card upgrade-card--${kind}`,
+    onClick,
+    createElement(
+      'span',
+      'upgrade-card__top',
+      createElement('span', 'upgrade-card__kind', kindLabel),
+      level,
+    ),
+    createElement('span', 'card__icon', icon),
+    createElement('span', 'card__name', name),
+    createElement('span', 'card__description', description),
+    changes,
+    createElement('span', 'card__action', action),
+  );
+  card.setAttribute('aria-label', `${action}: ${name}`);
+  return card;
+}
+
 /** Picks up to `count` different items. */
-function pickRandom<T>(items: readonly T[], count: number): T[] {
+function pickSeveral<T>(items: readonly T[], count: number): T[] {
   const remaining = [...items];
   const picked: T[] = [];
   while (picked.length < count && remaining.length > 0) {

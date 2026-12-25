@@ -1,16 +1,20 @@
 import type { MetaProgress } from '../core/MetaProgress';
 import { metaUpgradeCost } from '../data/metaUpgrades';
 import type { MetaUpgradeDefinition } from '../data/metaUpgrades';
+import { playFlash } from './animations';
+import { createButton, createElement } from './createElement';
+import { createLevelPips } from './createLevelPips';
+import './menus.css';
 
 type MetaProgressView = Readonly<Pick<MetaProgress, 'totalCoins' | 'getUpgradeLevel'>>;
 
 /** Sells permanent upgrades between runs; removes itself once the player continues. */
 export class MetaShopScreen {
   private readonly element: HTMLDivElement;
-  private readonly coinsLabel: HTMLParagraphElement;
+  private readonly coinsLabel = createElement('p', 'coins');
   private readonly meta: MetaProgressView;
   private readonly onPurchase: (upgrade: MetaUpgradeDefinition) => void;
-  private readonly rowUpdaters: (() => void)[] = [];
+  private readonly cardUpdaters: (() => void)[] = [];
 
   constructor(
     upgrades: readonly MetaUpgradeDefinition[],
@@ -21,99 +25,79 @@ export class MetaShopScreen {
   ) {
     this.meta = meta;
     this.onPurchase = onPurchase;
-
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;inset:0;display:flex;flex-direction:column;gap:24px;' +
-      'align-items:center;justify-content:safe center;overflow:auto;color:#fff;' +
-      'background:#1a1a2e;font:16px monospace;';
-
-    const title = document.createElement('h1');
-    title.textContent = 'Kalıcı Yükseltmeler';
-    title.style.cssText = 'margin:0;font-size:32px;text-align:center;';
-
-    this.coinsLabel = document.createElement('p');
-    this.coinsLabel.style.cssText = 'margin:0;font-size:20px;color:#fc3;';
-
-    const rows = document.createElement('div');
-    rows.style.cssText =
-      'display:flex;flex-direction:column;gap:12px;box-sizing:border-box;' +
-      'width:100%;max-width:640px;padding:0 16px;';
-    rows.append(...upgrades.map((upgrade) => this.createRow(upgrade)));
-
-    const startButton = document.createElement('button');
-    startButton.type = 'button';
-    startButton.textContent = 'Başla';
-    startButton.style.cssText = 'padding:12px 32px;font:inherit;cursor:pointer;';
-    startButton.addEventListener('click', () => {
-      this.element.remove();
-      onStart();
-    });
-
-    const settingsButton = document.createElement('button');
-    settingsButton.type = 'button';
-    settingsButton.textContent = 'Ayarlar';
-    settingsButton.style.cssText =
-      'position:absolute;top:16px;right:16px;padding:8px 12px;font:14px monospace;cursor:pointer;';
-    settingsButton.addEventListener('click', onOpenSettings);
-
-    this.element.append(title, this.coinsLabel, rows, startButton, settingsButton);
-    document.body.appendChild(this.element);
+    this.element = createElement(
+      'div',
+      'screen screen--menu',
+      createElement('h1', 'title', 'Kalıcı Yükseltmeler'),
+      this.coinsLabel,
+      createElement(
+        'div',
+        'shop-cards',
+        ...upgrades.map((upgrade, index) => this.createCard(upgrade, index)),
+      ),
+      createButton(
+        'button button--primary',
+        () => {
+          this.element.remove();
+          onStart();
+        },
+        'Başla',
+      ),
+      createButton('button corner-button', onOpenSettings, '⚙️ Ayarlar'),
+    );
+    document.body.append(this.element);
     this.refresh();
   }
 
   private refresh(): void {
-    this.coinsLabel.textContent = `Altın: ${this.meta.totalCoins}`;
-    for (const updateRow of this.rowUpdaters) {
-      updateRow();
+    this.coinsLabel.textContent = `🪙 ${this.meta.totalCoins}`;
+    for (const updateCard of this.cardUpdaters) {
+      updateCard();
     }
   }
 
-  private createRow(upgrade: MetaUpgradeDefinition): HTMLDivElement {
-    const row = document.createElement('div');
-    row.style.cssText =
-      'display:flex;align-items:center;gap:16px;padding:12px 16px;' +
-      'background:#2a2a44;border:2px solid #39f;border-radius:8px;';
+  private createCard(upgrade: MetaUpgradeDefinition, index: number): HTMLDivElement {
+    const { id, name, icon, description, maxLevel } = upgrade;
+    const level = createElement('div', 'shop-card__level');
+    const button = createButton(
+      'button button--gold shop-card__buy',
+      () => {
+        const previousLevel = this.meta.getUpgradeLevel(id);
+        this.onPurchase(upgrade);
+        // A purchase also changes which other upgrades are affordable.
+        this.refresh();
+        if (this.meta.getUpgradeLevel(id) > previousLevel) {
+          playFlash(card);
+        }
+      },
+    );
+    button.setAttribute('aria-label', `Al: ${name}`);
+    const card = createElement(
+      'div',
+      'card shop-card',
+      createElement('span', 'card__icon', icon),
+      createElement(
+        'div',
+        'shop-card__text',
+        createElement('h2', 'card__name', name),
+        createElement('p', 'card__description', description),
+        level,
+      ),
+      button,
+    );
+    card.style.setProperty('--index', `${index}`);
 
-    const text = document.createElement('div');
-    text.style.flex = '1';
-    const name = document.createElement('h2');
-    name.textContent = upgrade.name;
-    name.style.cssText = 'margin:0 0 4px;font-size:18px;';
-    const description = document.createElement('p');
-    description.textContent = upgrade.description;
-    description.style.cssText = 'margin:0;font-size:14px;';
-    text.append(name, description);
-
-    const status = document.createElement('div');
-    status.style.cssText = 'text-align:right;font-size:14px;';
-    const levelLabel = document.createElement('div');
-    const costLabel = document.createElement('div');
-    costLabel.style.color = '#fc3';
-    status.append(levelLabel, costLabel);
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Al';
-    button.setAttribute('aria-label', `Al: ${upgrade.name}`);
-    button.style.cssText = 'padding:10px 16px;font:inherit;';
-    button.addEventListener('click', () => {
-      this.onPurchase(upgrade);
-      // A purchase also changes which other upgrades are affordable.
-      this.refresh();
+    this.cardUpdaters.push(() => {
+      const currentLevel = this.meta.getUpgradeLevel(id);
+      const cost = metaUpgradeCost(upgrade, currentLevel);
+      const isMaxedOut = currentLevel >= maxLevel;
+      level.replaceChildren(
+        `Seviye ${currentLevel}/${maxLevel}`,
+        createLevelPips(currentLevel, maxLevel),
+      );
+      button.textContent = isMaxedOut ? 'Maks.' : `🪙 ${cost}`;
+      button.disabled = isMaxedOut || cost > this.meta.totalCoins;
     });
-
-    this.rowUpdaters.push(() => {
-      const level = this.meta.getUpgradeLevel(upgrade.id);
-      const cost = metaUpgradeCost(upgrade, level);
-      const maxedOut = level >= upgrade.maxLevel;
-      levelLabel.textContent = `Seviye ${level}/${upgrade.maxLevel}`;
-      costLabel.textContent = maxedOut ? 'Maksimum' : `${cost} altın`;
-      button.disabled = maxedOut || cost > this.meta.totalCoins;
-      button.style.cursor = button.disabled ? 'not-allowed' : 'pointer';
-    });
-
-    row.append(text, status, button);
-    return row;
+    return card;
   }
 }

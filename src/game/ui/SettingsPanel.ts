@@ -2,7 +2,10 @@ import type { AudioManager } from '../core/AudioManager';
 import type { CameraSettings } from '../core/CameraSettings';
 import type { EventBus } from '../core/EventBus';
 import { MAX_MOUSE_SENSITIVITY, MIN_MOUSE_SENSITIVITY } from '../data/camera';
+import { FADE_OUT, fadeOut } from './animations';
+import { createButton, createElement } from './createElement';
 import type { UiEvents } from './UiEvents';
+import './menus.css';
 
 type AudioControls = Pick<
   AudioManager,
@@ -16,7 +19,7 @@ export class SettingsPanel {
   private readonly element: HTMLDialogElement;
   private readonly audio: AudioControls;
   private readonly events: EventBus<UiEvents>;
-  private readonly muteCheckbox: HTMLInputElement;
+  private readonly muteSwitch = createElement('input', 'switch');
 
   constructor(
     audio: AudioControls,
@@ -27,53 +30,49 @@ export class SettingsPanel {
     this.audio = audio;
     this.events = events;
 
-    // A native dialog keeps the focus inside and closes on Escape.
-    this.element = document.createElement('dialog');
-    this.element.setAttribute('aria-label', 'Ayarlar');
-    this.element.style.cssText =
-      'box-sizing:border-box;width:340px;max-width:90vw;padding:24px;color:#fff;' +
-      'background:#2a2a44;border:2px solid #39f;border-radius:8px;font:16px monospace;';
-
-    const title = document.createElement('h2');
-    title.textContent = 'Ayarlar';
-    title.style.cssText = 'margin:0 0 16px;font-size:22px;text-align:center;';
+    this.muteSwitch.type = 'checkbox';
+    this.muteSwitch.addEventListener('change', onToggleMute);
 
     const { master, sfx, music } = audio.settings;
-    const sliders = [
-      this.createSlider('Ana ses', master, (volume) => audio.setMasterVolume(volume)),
-      this.createSlider('Efektler', sfx, (volume) => audio.setSfxVolume(volume)),
-      this.createSlider('Müzik', music, (volume) => audio.setMusicVolume(volume)),
-    ];
-
-    const muteLabel = document.createElement('label');
-    muteLabel.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;';
-    this.muteCheckbox = document.createElement('input');
-    this.muteCheckbox.type = 'checkbox';
-    this.muteCheckbox.addEventListener('change', onToggleMute);
-    muteLabel.append(this.muteCheckbox, 'Sesi kapat (M)');
-
-    const sensitivitySlider = this.createSlider(
-      'Fare Hassasiyeti',
-      camera.sensitivity,
-      (sensitivity) => camera.setSensitivity(sensitivity),
-      MIN_MOUSE_SENSITIVITY,
-      MAX_MOUSE_SENSITIVITY,
+    // A native dialog keeps the focus inside and closes on Escape.
+    this.element = createElement(
+      'dialog',
+      'settings',
+      createElement('h2', 'settings__title', 'Ayarlar'),
+      createGroup(
+        'Ses',
+        this.createSlider('Ana ses', master, (volume) => audio.setMasterVolume(volume)),
+        this.createSlider('Efektler', sfx, (volume) => audio.setSfxVolume(volume)),
+        this.createSlider('Müzik', music, (volume) => audio.setMusicVolume(volume)),
+        createElement('label', 'settings__row', 'Sesi kapat (M)', this.muteSwitch),
+      ),
+      createGroup(
+        'Kamera',
+        this.createSlider(
+          'Fare hassasiyeti',
+          camera.sensitivity,
+          (sensitivity) => camera.setSensitivity(sensitivity),
+          MIN_MOUSE_SENSITIVITY,
+          MAX_MOUSE_SENSITIVITY,
+        ),
+      ),
+      createButton(
+        'button settings__close',
+        () => {
+          events.emit('ui:click', undefined);
+          this.close();
+        },
+        'Kapat',
+      ),
     );
-    sensitivitySlider.style.margin = '20px 0 0';
-
-    const closeButton = document.createElement('button');
-    closeButton.type = 'button';
-    closeButton.textContent = 'Kapat';
-    closeButton.style.cssText =
-      'display:block;margin:20px auto 0;padding:10px 24px;font:inherit;cursor:pointer;';
-    closeButton.addEventListener('click', () => {
-      events.emit('ui:click', undefined);
-      this.element.close();
+    this.element.setAttribute('aria-label', 'Ayarlar');
+    this.element.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      this.close();
     });
-
-    this.element.append(title, ...sliders, muteLabel, sensitivitySlider, closeButton);
+    // Browsers close the dialog themselves if Escape is pressed again during the animation.
     this.element.addEventListener('close', () => this.dispose());
-    document.body.appendChild(this.element);
+    document.body.append(this.element);
 
     this.showMuted();
     events.on('ui:mutechanged', this.showMuted);
@@ -85,8 +84,13 @@ export class SettingsPanel {
     this.element.remove();
   }
 
+  private close(): void {
+    fadeOut(this.element, () => this.element.close());
+    this.element.animate([{}, { opacity: 0 }], { ...FADE_OUT, pseudoElement: '::backdrop' });
+  }
+
   private readonly showMuted = (): void => {
-    this.muteCheckbox.checked = this.audio.settings.muted;
+    this.muteSwitch.checked = this.audio.settings.muted;
   };
 
   /** The slider shows percentages; `initialValue`, `min` and `max` are factors. */
@@ -97,22 +101,18 @@ export class SettingsPanel {
     min = 0,
     max = 1,
   ): HTMLLabelElement {
-    const label = document.createElement('label');
-    label.style.cssText = 'display:block;margin-bottom:16px;';
-
-    const value = document.createElement('span');
-    value.style.cssText = 'float:right;';
-
-    const slider = document.createElement('input');
+    const value = createElement('span', 'settings__value');
+    const slider = createElement('input', 'slider');
     slider.type = 'range';
     slider.min = `${min * 100}`;
     slider.max = `${max * 100}`;
     slider.value = `${Math.round(initialValue * 100)}`;
     slider.setAttribute('aria-label', name);
-    slider.style.cssText = 'display:block;width:100%;margin:8px 0 0;cursor:pointer;';
 
     const showValue = (): void => {
       value.textContent = `%${slider.value}`;
+      const share = (slider.valueAsNumber / 100 - min) / (max - min);
+      slider.style.setProperty('--fill', `${share}`);
     };
     slider.addEventListener('input', () => {
       onChange(slider.valueAsNumber / 100);
@@ -122,7 +122,15 @@ export class SettingsPanel {
     slider.addEventListener('change', () => this.events.emit('ui:click', undefined));
     showValue();
 
-    label.append(name, value, slider);
-    return label;
+    return createElement('label', 'settings__row', name, value, slider);
   }
+}
+
+function createGroup(heading: string, ...rows: readonly HTMLElement[]): HTMLElement {
+  return createElement(
+    'section',
+    'settings__group',
+    createElement('h3', 'settings__heading', heading),
+    ...rows,
+  );
 }

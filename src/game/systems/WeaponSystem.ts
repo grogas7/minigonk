@@ -1,5 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
+import { EXTRA_PROJECTILE_ANGLE } from '../data/weapons';
+import type { ProjectileWeapon } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
@@ -53,10 +55,9 @@ export class WeaponSystem {
       this.cooldown = 0;
       return;
     }
-    const { pellets = 1, spread = 0 } = weapon;
-    for (let i = 0; i < pellets; i++) {
-      // Fanned out evenly around the target; a single projectile flies straight.
-      const angle = pellets > 1 ? spread * (i / (pellets - 1) - 0.5) : 0;
+    const { projectileCount } = stats;
+    for (let i = 0; i < projectileCount; i++) {
+      const angle = fanAngle(weapon, i, projectileCount);
       this.projectileSystem.spawn(weapon, stats, position, target.position, angle);
     }
     this.player.attack();
@@ -87,4 +88,18 @@ export class WeaponSystem {
     }
     return nearest;
   }
+}
+
+/** The direction of one projectile of a shot, in radians off the target. */
+function fanAngle(
+  { pellets = 1, spread = 0 }: ProjectileWeapon,
+  index: number,
+  count: number,
+): number {
+  if (pellets === 1) {
+    // One always flies straight: with an even number, the target would slip through the middle.
+    return (index - Math.floor((count - 1) / 2)) * EXTRA_PROJECTILE_ANGLE;
+  }
+  // Additional pellets widen the fan instead of thinning it out.
+  return (index - (count - 1) / 2) * (spread / (pellets - 1));
 }

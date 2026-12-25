@@ -152,12 +152,18 @@ export class Player {
     if (this.isDead || this.isShielded) {
       return;
     }
-    const damage = amount * this.stats.damageTaken;
-    this.stats.hp = Math.max(0, this.hp - damage);
+    const damage = amount * (1 - this.stats.damageReduction);
+    const hpLost = Math.min(this.hp, damage);
+    this.stats.hp -= hpLost;
     this.flash.start();
     this.model?.flinch();
 
-    this.events.emit('damage:dealt', { position: this.position, amount: damage, target: 'player' });
+    this.events.emit('damage:dealt', {
+      position: this.position,
+      amount: damage,
+      hpLost,
+      target: 'player',
+    });
     this.events.emit('player:damaged', this);
     this.events.emit('camera:shake', PLAYER_HIT_SHAKE);
     if (this.isDead) {
@@ -172,6 +178,10 @@ export class Player {
   }
 
   heal(amount: number): void {
+    // Shots in flight can still hit after the death, but must not bring the player back.
+    if (this.isDead) {
+      return;
+    }
     this.stats.hp = Math.min(this.maxHp, this.hp + amount);
     this.events.emit('player:healed', this);
   }
@@ -190,26 +200,39 @@ export class Player {
   }
 
   /** Whether the upgrade can be offered at the current level and with the current weapon. */
-  canTakeUpgrade({ minLevel = 1, weaponUnlock, needsProjectiles }: UpgradeDefinition): boolean {
-    if (this.level < minLevel || weaponUnlock === this.stats.currentWeaponId) {
-      return false;
+  canTakeUpgrade(upgrade: UpgradeDefinition): boolean {
+    const { stats } = this;
+    switch (upgrade.kind) {
+      case 'tome':
+        return (
+          stats.tomeLevel(upgrade.id) < upgrade.maxLevel &&
+          (!upgrade.needsProjectiles || this.weapon.kind === 'projectile')
+        );
+      case 'weapon':
+        return (
+          this.level >= upgrade.minLevel &&
+          upgrade.weapon !== stats.currentWeaponId &&
+          // Going back to a weapon that has already evolved would be a dead end.
+          !WEAPON_EVOLUTIONS.some(
+            (evolution) =>
+              evolution.baseWeapon === upgrade.weapon && stats.hasEvolved(evolution),
+          )
+        );
+      case 'bonus':
+        return true;
     }
-    if (needsProjectiles && this.weapon.kind !== 'projectile') {
-      return false;
-    }
-    // Going back to a weapon that has already evolved would be a dead end.
-    return !WEAPON_EVOLUTIONS.some(
-      (evolution) => evolution.baseWeapon === weaponUnlock && this.stats.hasEvolved(evolution),
-    );
   }
 
   applyUpgrade(upgrade: UpgradeDefinition): void {
     this.stats.applyUpgrade(upgrade);
-    if (upgrade.weaponUnlock !== undefined) {
-      this.stats.equipWeapon(weaponById(upgrade.weaponUnlock));
+    if (upgrade.kind === 'weapon') {
       this.holdWeapon();
     }
     this.events.emit('player:upgraded', this);
+    if (upgrade.kind === 'tome') {
+      const level = this.stats.tomeLevel(upgrade.id);
+      this.events.emit('tome:learned', { tome: upgrade, level });
+    }
   }
 
   applyItem({ apply }: ItemDefinition): void {

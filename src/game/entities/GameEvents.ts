@@ -2,6 +2,7 @@ import type { Vector3 } from 'three';
 import type { CameraShake } from '../data/effects';
 import type { ItemDefinition } from '../data/items';
 import type { SkillDefinition } from '../data/skills';
+import type { TomeDefinition } from '../data/tomes';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { WeaponDefinition } from '../data/weapons';
 import type { Enemy } from './Enemy';
@@ -37,12 +38,16 @@ export type WeaponEffect = {
   readonly weapon: WeaponDefinition;
   /** Reused, so copy it to keep it. */
   readonly position: Readonly<Vector3>;
+  /** Factor on the size of what is seen. Defaults to 1. */
+  readonly scale?: number;
 };
 
 export type DamageDealt = {
   /** Live position of the target; copy it to keep it. */
   readonly position: Readonly<Vector3>;
   readonly amount: number;
+  /** Less than the amount if the target had less left. */
+  readonly hpLost: number;
   readonly target: 'enemy' | 'player';
   readonly isCrit?: boolean;
   readonly isBoss?: boolean;
@@ -62,6 +67,12 @@ export type ItemCollected = {
   readonly item: ItemDefinition;
   /** How often it was found during the run, including this time. */
   readonly count: number;
+};
+
+export type TomeLearned = {
+  readonly tome: TomeDefinition;
+  /** Including this time. */
+  readonly level: number;
 };
 
 export type StreakReached = {
@@ -121,6 +132,8 @@ export type GameEvents = {
   'skill:used': SkillUsed;
   'stats:changed': GameStats;
   'streak:reached': StreakReached;
+  /** The tome has already changed the stats. */
+  'tome:learned': TomeLearned;
   /** Once for every enemy that is hit, but only once for a whole explosion. */
   'weapon:impact': WeaponEffect;
   /** Repeated by projectiles in flight and by auras, if the weapon has a trail. */

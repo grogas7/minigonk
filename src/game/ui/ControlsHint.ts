@@ -1,3 +1,6 @@
+import { createElement } from './createElement';
+import './hud.css';
+
 const STORAGE_KEY = 'megabonk.controlsHint';
 const DURATION = 12; // Seconds of play.
 
@@ -20,17 +23,9 @@ export class ControlsHint {
     if (wasShown()) {
       return;
     }
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:grid;' +
-      'grid-template-columns:auto auto;gap:4px 16px;padding:12px 16px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:14px monospace;pointer-events:none;';
+    this.element = createElement('div', 'controls-hint');
     for (const [key, action] of CONTROLS) {
-      const keyLabel = document.createElement('b');
-      keyLabel.textContent = key;
-      const actionLabel = document.createElement('span');
-      actionLabel.textContent = action;
-      this.element.append(keyLabel, actionLabel);
+      this.element.append(createElement('kbd', 'key', key), createElement('span', '', action));
     }
     document.body.append(this.element);
   }

@@ -88,10 +88,10 @@ export class DamageNumbers {
   }
 
   private readonly show = ({ position, amount, target, isCrit = false }: DamageDealt): void => {
-    // All numbers live equally long, so the next one is always the oldest: when the
-    // pool is exhausted, it is cut short in favor of the new hit.
+    // All numbers live equally long, so the next one is always the oldest. When the pool is
+    // exhausted, only a hit on the player is important enough to cut it short.
     const number = this.numbers[this.nextIndex];
-    if (!number) {
+    if (!number || (number.visible && target === 'enemy')) {
       return;
     }
     this.nextIndex = (this.nextIndex + 1) % this.numbers.length;
@@ -133,7 +133,7 @@ function createDamageNumber(): DamageNumber {
 
   const label = document.createElement('div');
   label.style.cssText =
-    'position:absolute;white-space:nowrap;font:bold 20px monospace;' +
+    'position:absolute;white-space:nowrap;font:800 20px var(--font);' +
     'text-shadow:0 0 3px #000,0 1px 2px #000;' +
     `animation:${DAMAGE_NUMBER_LIFETIME}s ease-out forwards;`;
   anchor.append(label);

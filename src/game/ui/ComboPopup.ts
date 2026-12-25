@@ -1,4 +1,5 @@
 import type { StreakReached } from '../entities/GameEvents';
+import { createElement } from './createElement';
 
 const DURATION = 1; // Seconds of play.
 const APPEAR_DURATION = 0.12; // Seconds.
@@ -8,20 +9,16 @@ const START_SCALE = 1.8;
 
 /** Announces a kill streak above the player. A longer one replaces the one on screen. */
 export class ComboPopup {
-  readonly element: HTMLDivElement;
+  readonly element = createElement('div', 'combo');
   private timeLeft = 0;
 
   constructor() {
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;top:24%;left:50%;display:none;color:#ff9a3d;white-space:nowrap;' +
-      'font:italic bold 34px monospace;text-shadow:0 0 4px #000,0 2px 3px #000;' +
-      'pointer-events:none;';
+    this.element.hidden = true;
   }
 
   readonly show = ({ streak }: StreakReached): void => {
     this.element.textContent = `${streak}x COMBO!`;
-    this.element.style.display = 'block';
+    this.element.hidden = false;
     this.timeLeft = DURATION;
     this.draw();
   };
@@ -33,7 +30,7 @@ export class ComboPopup {
     }
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     if (this.timeLeft === 0) {
-      this.element.style.display = 'none';
+      this.element.hidden = true;
     } else {
       this.draw();
     }

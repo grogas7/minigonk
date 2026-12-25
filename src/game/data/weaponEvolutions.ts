@@ -1,7 +1,7 @@
-import type { PassiveId } from './upgrades';
+import type { TomeId } from './tomes';
 import { DRAGON_SHOTGUN, LASER, PLASMA_BEAM, SHOTGUN } from './weapons';
 
-/** Turns a weapon into a stronger one, once a passive has been taken often enough. */
+/** Turns a weapon into a stronger one, once a tome has reached a level. */
 export type EvolutionDefinition = {
   readonly id: string;
   readonly name: string;
@@ -9,9 +9,9 @@ export type EvolutionDefinition = {
   /** Ids of weapons, see `weapons.ts`. */
   readonly baseWeapon: string;
   readonly evolvedWeapon: string;
-  readonly requiredPassive: PassiveId;
-  /** How many times the passive must have been taken during the run. */
-  readonly requiredPassiveLevel: number;
+  readonly requiredTome: TomeId;
+  /** Low, because a certain tome is only one of a dozen cards that a level-up can offer. */
+  readonly requiredTomeLevel: number;
 };
 
 export const WEAPON_EVOLUTIONS: readonly EvolutionDefinition[] = [
@@ -21,8 +21,8 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDefinition[] = [
     description: 'Daha sert, daha hızlı ve daha uzağa ateş eder, 4 düşmanı delip geçer.',
     baseWeapon: LASER.id,
     evolvedWeapon: PLASMA_BEAM.id,
-    requiredPassive: 'firerate_up',
-    requiredPassiveLevel: 3,
+    requiredTome: 'fire-rate',
+    requiredTomeLevel: 2,
   },
   {
     id: 'dragon-shotgun',
@@ -30,7 +30,7 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDefinition[] = [
     description: 'Daha geniş alana 8 güçlü saçma atar ve daha sık ateş eder.',
     baseWeapon: SHOTGUN.id,
     evolvedWeapon: DRAGON_SHOTGUN.id,
-    requiredPassive: 'damage_up',
-    requiredPassiveLevel: 3,
+    requiredTome: 'damage',
+    requiredTomeLevel: 2,
   },
 ];

@@ -1,47 +1,37 @@
 import type { GameStats } from '../entities/GameEvents';
+import { createButton, createElement } from './createElement';
 import { formatTime } from './formatTime';
+import './menus.css';
 
 export class GameOverScreen {
   private readonly element: HTMLDivElement;
-  private readonly survivalLabel = createLabel();
-  private readonly killsLabel = createLabel();
-  private readonly levelLabel = createLabel();
-  private readonly coinsLabel = createLabel();
+  private readonly results = createElement('div', 'results');
 
   constructor(onRestart: () => void) {
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;inset:0;display:none;flex-direction:column;gap:16px;' +
-      'align-items:center;justify-content:center;color:#fff;' +
-      'background:rgba(0,0,0,0.7);font:16px monospace;';
-
-    const title = document.createElement('h1');
-    title.textContent = 'Game Over';
-    title.style.cssText = 'margin:0;font-size:48px;';
-
-    const restartButton = document.createElement('button');
-    restartButton.type = 'button';
-    restartButton.textContent = 'Tekrar Oyna';
-    restartButton.style.cssText = 'padding:12px 24px;font:inherit;cursor:pointer;';
-    restartButton.addEventListener('click', onRestart);
-
-    this.element.append(
-      title,
-      this.survivalLabel,
-      this.killsLabel,
-      this.levelLabel,
-      this.coinsLabel,
-      restartButton,
+    this.element = createElement(
+      'div',
+      'screen screen--overlay game-over',
+      createElement('h1', 'title game-over__title', 'Game Over'),
+      this.results,
+      createButton('button button--primary game-over__restart', onRestart, 'Tekrar Oyna'),
     );
-    document.body.appendChild(this.element);
+    this.element.hidden = true;
+    document.body.append(this.element);
   }
 
   show({ survivalTime, kills, level, coins }: GameStats): void {
-    this.survivalLabel.textContent = `Hayatta kalma süresi: ${formatTime(survivalTime)}`;
-    this.killsLabel.textContent = `Öldürülen düşman: ${kills}`;
-    this.levelLabel.textContent = `Ulaşılan seviye: ${level}`;
-    this.coinsLabel.textContent = `Kazanılan Altın: ${coins}`;
-    this.element.style.display = 'flex';
+    this.results.replaceChildren(
+      ...[
+        createResult('⏱️', formatTime(survivalTime), 'Hayatta kalma süresi'),
+        createResult('💀', `${kills}`, 'Öldürülen düşman'),
+        createResult('⭐', `${level}`, 'Ulaşılan seviye'),
+        createResult('🪙', `${coins}`, 'Kazanılan altın'),
+      ].map((card, index) => {
+        card.style.setProperty('--index', `${index}`);
+        return card;
+      }),
+    );
+    this.element.hidden = false;
   }
 
   dispose(): void {
@@ -49,8 +39,12 @@ export class GameOverScreen {
   }
 }
 
-function createLabel(): HTMLParagraphElement {
-  const label = document.createElement('p');
-  label.style.margin = '0';
-  return label;
+function createResult(icon: string, value: string, label: string): HTMLDivElement {
+  return createElement(
+    'div',
+    'card result',
+    createElement('span', 'result__icon', icon),
+    createElement('span', 'result__value', value),
+    createElement('span', 'result__label', label),
+  );
 }

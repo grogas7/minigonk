@@ -69,6 +69,8 @@ export class Projectile {
   /** Of the hit area. */
   radius = PROJECTILE_RADIUS;
   speed = 0;
+  /** Factor on its size, and on that of its explosion and effects. */
+  scale = 1;
   damage = 0;
   /** From 0 to 1. */
   critChance = 0;
@@ -153,8 +155,10 @@ export class Projectile {
     angle: number,
   ): void {
     this.weapon = weapon;
-    this.radius = weapon.projectileRadius ?? PROJECTILE_RADIUS;
-    this.speed = weapon.projectileSpeed * stats.projectileSpeed;
+    this.scale = stats.areaSize;
+    this.mesh.scale.setScalar(this.scale);
+    this.radius = (weapon.projectileRadius ?? PROJECTILE_RADIUS) * this.scale;
+    this.speed = weapon.projectileSpeed;
     this.damage = stats.hitDamage;
     this.critChance = stats.critChance;
     this.remainingRange = stats.range;

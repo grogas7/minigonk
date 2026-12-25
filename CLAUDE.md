@@ -37,7 +37,7 @@ Responsibilities of the `src/game/` folders:
 | `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups, chests | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
 | `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
-| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, items, skills, arena, graphics, audio and camera settings | Contain logic or import Three.js |
+| `data/` | Typed static config: characters, weapons, enemies, waves, tomes, upgrades, items, skills, arena, graphics, audio and camera settings | Contain logic or import Three.js |
 
 `data` imports from no other game folder. `core` must not depend on specific systems or
 UI screens, nor on entities; `main.ts` wires them together.
@@ -66,8 +66,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, weapon impacts, evolutions, chests and skills, and the trails of dashes and weapons | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `ImpactSystem` | Flashes and shockwaves of weapon impacts | Landed (cosmetic; two `InstancedMesh`, each capped by `MAX_IMPACT_LIGHTS`; shockwaves lie on the slope of the ground) |
 | `FireflySystem` | Glowing specks that drift around the player | Landed (cosmetic; one `InstancedMesh` of `FIREFLIES.count` in `data/effects.ts`; those left behind come back on the other side) |
+| `LifestealSystem` | Gives the player a share of the HP that hits take from enemies | Landed (once per frame, from `hpLost` of `damage:dealt`, so overkill heals nothing; includes skills) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
-| `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`; owns them and counts the items) |
+| `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`, and those that elites leave for lucky players; owns them and counts the items) |
 | `SkillSystem` | The active skill: rewards, key press, cooldown, timed effects | Landed (one skill at a time; runs before `EnemyAISystem`, whose `speedMultiplier` it sets; implements the `SkillContext` of `data/skills.ts`) |
 | `StatsSystem` | Run statistics: survival time, kills, kill streak, level, coins; banks the coins on every kill | Landed (values of the streak in `data/streaks.ts`; emits `streak:reached`) |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
@@ -115,14 +116,32 @@ One file per system in `src/game/systems/`. Update the status as they land.
   an `impactSound` and, for projectiles, a `fireSound` of its own. `weapon:impact` triggers both the
   effect and the sound, once per enemy hit, but only once per explosion. The flashes of pellets that
   hit together add up.
-- Set `needsProjectiles` for upgrades that do nothing for an aura; they are then not offered.
+- `PlayerStats` combines the weapon with the tomes: read `range`, `projectileCount` and `hitDamage`
+  from there, not from the definition. The range of an aura includes `areaSize`.
+- `Projectile.scale` is the `areaSize` at the shot. It also scales the explosion, and through
+  `scale` of `weapon:impact` and `weapon:trail` what is seen of them.
+- Additional projectiles keep the angle between the pellets, so the fan gets wider. Of a weapon that
+  fires only one by itself, one always flies straight at the target.
 - `entities/AuraField` lays the field on the ground and on the player's platform, vertex by vertex.
+
+## Tomes
+
+- `data/tomes.ts` has the ten tomes that level-ups offer, next to the weapons in `data/upgrades.ts`.
+  `UpgradeDefinition` is a union over `kind`: `tome`, `weapon` and `bonus`.
+- `PlayerStats.tomeLevel()` counts them. At `maxLevel` a tome is no longer offered, and once nothing
+  is left, `LAST_RESORT` is, because a level-up without a card could not be closed.
+- Set `needsProjectiles` for tomes that do nothing for an aura; they are then not offered.
+- The cards compare the stats with a `PlayerStats.copy()` that has taken the upgrade, so the values
+  are always the real ones. `shownStats` names them; `ui/statLines.ts` has their labels and formats.
+- `armor` adds up and applies on top of the `damageTaken` of the items: use `damageReduction`.
+- `luck` is the chance of an elite to leave a chest, and makes rare and epic items more likely.
+- To add a tome, extend `TomeId` and `TOMES`. A new kind of effect needs a field in `UpgradableStats`
+  and `PlayerStats`, the system that reads it, and a `StatId` with its line.
 
 ## Weapon evolutions
 
-- `data/weaponEvolutions.ts` lists which weapon evolves into which, and the passive and its level
+- `data/weaponEvolutions.ts` lists which weapon evolves into which, and the tome and its level
   that this takes. The evolved weapons are in `data/weapons.ts`, but have no unlock upgrade.
-- `PlayerStats` counts the level of every upgrade with a `passiveId`. Permanent upgrades do not count.
 - On `player:levelup`, `WeaponSystem` evolves the weapon if it can and `Player` emits
   `player:evolve`. `ui/UpgradeScreen` then shows the evolution instead of that level's choice.
 - Upgrades carry over to the evolved weapon, as they do for every weapon change.
@@ -161,8 +180,25 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Updaters get the slowed `dt` and do not notice. The second argument, `realDt`, is for what must not
   slow down: the FPS counter and the turning of the camera.
 - `ui/ComboPopup` announces the `STREAK_MILESTONES`. `streakPitch()` raises the sound of every kill.
+- While `MAX_DAMAGE_NUMBERS` are visible, further hits on enemies get none. Each number costs a layer
+  of the page: they are what slows down a weapon with a lot of hits, not its projectiles.
 - One pulse or number animation restarts another by switching between two identical `@keyframes`.
   Switch at most once per frame, or the animation does not restart.
+
+## Look of the UI
+
+- Plain CSS next to the screens: `ui/theme.css` has the colors, screens, buttons, cards and lists that
+  all of them share, and `main.ts` imports it first, because the others build on it. `upgradeScreen.css`,
+  `menus.css` and `hud.css` are imported by the files that use them.
+- Animate and transition only `transform` and `opacity`. A glow is drawn once on a pseudo-element
+  that fades in, and bars move their fill with `translateX`, not with a width.
+- `backdrop-filter` is only for screens that pause the game, never for the HUD.
+- An entrance uses `animation-fill-mode: backwards`: `both` would override the `transform` of a hover.
+- `.card` takes `--accent` and `--accent-2` for its colors and `--index` for its turn to come in: tomes
+  are blue and violet, weapons green, evolutions gold.
+- `ui/animations.ts` has the animations that something waits for. `playPick()` runs before a screen
+  goes on, but a choice takes effect at once. Guard against a second click, as `hasChosen` does.
+- Build elements with `createElement()` and `createButton()`, and hide them with `hidden`.
 
 ## Graphics
 

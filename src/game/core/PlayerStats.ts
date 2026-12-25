@@ -1,6 +1,9 @@
 import type { CharacterDefinition } from '../data/characters';
-import type { PassiveId, UpgradableStats, UpgradeDefinition } from '../data/upgrades';
+import { XP_ORB_MAGNET_RANGE } from '../data/pickups';
+import type { TomeId } from '../data/tomes';
+import type { UpgradableStats, UpgradeDefinition } from '../data/upgrades';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
+import { weaponById } from '../data/weapons';
 import type { WeaponDefinition } from '../data/weapons';
 
 /**
@@ -12,27 +15,33 @@ export class PlayerStats implements UpgradableStats {
   weapon: WeaponDefinition;
   damage: number;
   fireRate: number;
-  range: number;
   moveSpeed: number;
   maxHp: number;
   hp: number;
-  projectileSpeed = 1;
   coinBonusPercent = 0;
   critChance = 0;
   fireDamage = 0;
+  areaSize = 1;
+  quantity = 0;
   damageTaken = 1;
+  armor = 0;
+  rangeMult = 1;
   pickupRange = 1;
+  luck = 0;
+  lifesteal = 0;
   enemySpeed = 1;
 
-  /** How often each passive was taken during the run. Missing ones were never taken. */
-  readonly passiveLevels: Partial<Record<PassiveId, number>> = {};
+  private readonly character: CharacterDefinition;
+  /** Missing ones were never taken. */
+  private readonly tomeLevels = new Map<TomeId, number>();
   private readonly evolutions = new Set<string>();
 
-  constructor({ baseStats, startingWeapon }: CharacterDefinition) {
+  constructor(character: CharacterDefinition) {
+    const { baseStats, startingWeapon } = character;
+    this.character = character;
     this.weapon = startingWeapon;
     this.damage = startingWeapon.damage;
     this.fireRate = startingWeapon.fireRate;
-    this.range = startingWeapon.range;
     this.moveSpeed = baseStats.moveSpeed;
     this.maxHp = baseStats.maxHp;
     this.hp = baseStats.maxHp;
@@ -47,15 +56,47 @@ export class PlayerStats implements UpgradableStats {
     return this.damage * (1 + this.fireDamage);
   }
 
-  passiveLevel(id: PassiveId): number {
-    return this.passiveLevels[id] ?? 0;
+  /** How far the weapon reaches. An aura is an area, so its size counts too. */
+  get range(): number {
+    const { weapon, rangeMult, areaSize } = this;
+    return weapon.range * rangeMult * (weapon.kind === 'aura' ? areaSize : 1);
   }
 
-  /** Changes the stats and counts passives. Unlocked weapons are equipped separately. */
-  applyUpgrade({ apply, passiveId }: UpgradeDefinition): void {
-    apply?.(this);
-    if (passiveId !== undefined) {
-      this.passiveLevels[passiveId] = this.passiveLevel(passiveId) + 1;
+  /** Per shot. An aura fires none. */
+  get projectileCount(): number {
+    return this.weapon.kind === 'projectile' ? (this.weapon.pellets ?? 1) + this.quantity : 0;
+  }
+
+  /** The distance from which XP orbs fly to the player. */
+  get magnetRange(): number {
+    return XP_ORB_MAGNET_RANGE * this.pickupRange * this.rangeMult;
+  }
+
+  /** Share of the damage by enemies that the player does not take, from 0 to 1. */
+  get damageReduction(): number {
+    return 1 - this.damageTaken * (1 - this.armor);
+  }
+
+  tomeLevel(id: TomeId): number {
+    return this.tomeLevels.get(id) ?? 0;
+  }
+
+  /** An independent copy, to try out what an upgrade would change. */
+  copy(): PlayerStats {
+    return Object.assign(new PlayerStats(this.character), this, {
+      tomeLevels: new Map(this.tomeLevels),
+      evolutions: new Set(this.evolutions),
+    });
+  }
+
+  applyUpgrade(upgrade: UpgradeDefinition): void {
+    if (upgrade.kind === 'weapon') {
+      this.equipWeapon(weaponById(upgrade.weapon));
+      return;
+    }
+    upgrade.apply(this);
+    if (upgrade.kind === 'tome') {
+      this.tomeLevels.set(upgrade.id, this.tomeLevel(upgrade.id) + 1);
     }
   }
 
@@ -67,7 +108,7 @@ export class PlayerStats implements UpgradableStats {
     return (
       !this.hasEvolved(evolution) &&
       this.currentWeaponId === evolution.baseWeapon &&
-      this.passiveLevel(evolution.requiredPassive) >= evolution.requiredPassiveLevel
+      this.tomeLevel(evolution.requiredTome) >= evolution.requiredTomeLevel
     );
   }
 
@@ -83,7 +124,6 @@ export class PlayerStats implements UpgradableStats {
     // Dividing first keeps the values exact when there are no upgrades.
     this.damage = (this.damage / previous.damage) * weapon.damage;
     this.fireRate = (this.fireRate / previous.fireRate) * weapon.fireRate;
-    this.range = (this.range / previous.range) * weapon.range;
     this.weapon = weapon;
   }
 }

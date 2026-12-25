@@ -81,13 +81,13 @@ export class ImpactSystem {
       SHOCKWAVE_VERTEX,
       SHOCKWAVE_FRAGMENT,
     );
-    events.on('weapon:impact', ({ weapon, position }) => {
+    events.on('weapon:impact', ({ weapon, position, scale = 1 }) => {
       const { flash, shockwave } = weapon.impact;
       if (flash) {
-        this.flashes.add(flash, weapon.color)?.position.copy(position);
+        this.flashes.add(flash, weapon.color, scale)?.position.copy(position);
       }
       if (shockwave) {
-        this.addShockwave(shockwave, weapon.color, position);
+        this.addShockwave(shockwave, weapon.color, scale, position);
       }
     });
   }
@@ -107,12 +107,13 @@ export class ImpactSystem {
   private addShockwave(
     effect: LightEffect,
     weaponColor: number,
+    scale: number,
     { x, z }: Readonly<THREE.Vector3>,
   ): void {
-    const light = this.shockwaves.add(effect, weaponColor);
+    const light = this.shockwaves.add(effect, weaponColor, scale);
     if (light) {
       light.position.set(x, this.terrain.getHeightAt(x, z) + SHOCKWAVE_LIFT, z);
-      alignToSlope(light.rotation, this.terrain.getSlopeAt(x, z, effect.radius));
+      alignToSlope(light.rotation, this.terrain.getSlopeAt(x, z, light.radius));
     }
   }
 }
@@ -160,13 +161,17 @@ class LightPool {
   }
 
   /** The caller places the light. Null if there are too many already. */
-  add({ radius, duration, glow, color }: LightEffect, weaponColor: number): Light | null {
+  add(
+    { radius, duration, glow, color }: LightEffect,
+    weaponColor: number,
+    scale: number,
+  ): Light | null {
     if (this.active.length >= MAX_IMPACT_LIGHTS) {
       return null;
     }
     const light = this.pool.pop() ?? createLight();
     light.color.set(color ?? weaponColor).multiplyScalar(glow);
-    light.radius = radius;
+    light.radius = radius * scale;
     light.duration = duration;
     light.timeLeft = duration;
     this.active.push(light);

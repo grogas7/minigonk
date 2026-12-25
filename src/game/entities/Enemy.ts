@@ -132,12 +132,14 @@ export class Enemy {
     if (this.hp <= 0) {
       return;
     }
-    this.hp = Math.max(0, this.hp - amount);
+    const hpLost = Math.min(this.hp, amount);
+    this.hp -= hpLost;
     this.flashTimeLeft = ENEMY_HIT_FLASH_DURATION;
     this.hits++;
     this.events.emit('damage:dealt', {
       position: this.position,
       amount,
+      hpLost,
       target: 'enemy',
       isCrit,
       isBoss: this.isBoss,

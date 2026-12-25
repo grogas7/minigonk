@@ -1,0 +1,104 @@
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.upgrade-screen__header {
+  display: grid;
+  gap: 6px;
+}
+
+.upgrade-screen__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  justify-content: center;
+  width: 100%;
+}
+
+/* Behind an evolution. */
+.upgrade-screen__rays {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.upgrade-screen__rays::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1100px;
+  height: 1100px;
+  margin: -550px;
+  background: repeating-conic-gradient(rgb(255 200 61 / 0.22) 0 12deg, transparent 12deg 30deg);
+  mask: radial-gradient(closest-side, #000 20%, transparent);
+  animation: turn 40s linear infinite;
+}
+
+.upgrade-card {
+  /* Three of them share even a narrow window. */
+  flex: 1 1 0;
+  min-width: 190px;
+  max-width: 270px;
+  min-height: 390px;
+}
+
+.upgrade-card--tome {
+  --accent: #6c9dff;
+  --accent-2: #a56bff;
+}
+
+.upgrade-card--weapon {
+  --accent: #3fdc8a;
+  --accent-2: #13a89a;
+}
+
+.upgrade-card--evolution {
+  --accent: #ffc83d;
+  --accent-2: #ff8a1f;
+  max-width: 420px;
+}
+
+.upgrade-card--bonus {
+  --accent: #ff8fa3;
+  --accent-2: #ff5d7a;
+}
+
+.upgrade-card__top {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.upgrade-card__kind {
+  padding: 2px 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 99px;
+}
+
+.upgrade-card__level {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.upgrade-card--evolution .card__icon {
+  width: 120px;
+  height: 120px;
+  font-size: 66px;
+}
+
+.upgrade-card--evolution .card__name {
+  color: var(--accent);
+  font-size: 32px;
+  font-weight: 900;
+}

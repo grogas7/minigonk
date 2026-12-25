@@ -1,3 +1,7 @@
+import { TOMES } from './tomes';
+import type { TomeDefinition } from './tomes';
+import { LASER, SHOTGUN } from './weapons';
+
 /**
  * The stats an upgrade or item may change. Declared here because `data` cannot import
  * from `core`; `PlayerStats` implements it.
@@ -5,8 +9,6 @@
 export type UpgradableStats = {
   damage: number;
   fireRate: number; // Shots or pulses per second.
-  /** Factor on the speed of the weapon's projectiles. */
-  projectileSpeed: number;
   moveSpeed: number; // Units per second.
   maxHp: number;
   hp: number;
@@ -16,36 +18,71 @@ export type UpgradableStats = {
   critChance: number;
   /** Added to the damage of the weapon, as a share of it. */
   fireDamage: number;
+  /** Factor on the size of projectiles, explosions and auras. */
+  areaSize: number;
+  /** Projectiles added to every shot. */
+  quantity: number;
   /** Factor on the damage the player takes. */
   damageTaken: number;
+  /** Share of the remaining damage that is kept away, from 0 to 1. */
+  armor: number;
+  /** Factor on the range of the weapon, and on the distance from which XP orbs come. */
+  rangeMult: number;
   /** Factor on the distance from which XP orbs fly to the player. */
   pickupRange: number;
+  /**
+   * The chance of an elite to leave a chest, from 0 to 1, and the share by which better items
+   * become more likely.
+   */
+  luck: number;
+  /** Share of the HP taken from the enemies that the player gets. */
+  lifesteal: number;
   /** Factor on the speed of all enemies. */
   enemySpeed: number;
 };
 
-/** Upgrades whose levels are counted during a run, for `weaponEvolutions.ts`. */
-export type PassiveId =
-  | 'damage_up'
-  | 'firerate_up'
-  | 'movespeed_up'
-  | 'maxhp_up'
-  | 'projectilespeed_up';
+/** What the screens can show about the stats, see `ui/statLines.ts`. */
+export type StatId =
+  | 'weapon'
+  | 'damage'
+  | 'fireRate'
+  | 'range'
+  | 'projectileCount'
+  | 'critChance'
+  | 'areaSize'
+  | 'hp'
+  | 'maxHp'
+  | 'moveSpeed'
+  | 'damageReduction'
+  | 'magnetRange'
+  | 'luck'
+  | 'lifesteal';
 
-export type UpgradeDefinition = {
+/** Replaces the current weapon. */
+export type WeaponUnlock = {
+  readonly kind: 'weapon';
   readonly id: string;
-  /** Set for passives, which can be taken again and again. */
-  readonly passiveId?: PassiveId;
   readonly name: string;
   readonly description: string;
-  readonly apply?: (stats: UpgradableStats) => void;
-  /** Id of the weapon that replaces the current one, see `weapons.ts`. */
-  readonly weaponUnlock?: string;
-  /** Not offered with a weapon that fires none. */
-  readonly needsProjectiles?: boolean;
-  /** Player level from which the upgrade is offered. Defaults to the start. */
-  readonly minLevel?: number;
+  readonly icon: string;
+  /** Id of the weapon, see `weapons.ts`. */
+  readonly weapon: string;
+  /** Player level from which it is offered. */
+  readonly minLevel: number;
 };
+
+/** Helps once. */
+export type BonusDefinition = {
+  readonly kind: 'bonus';
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly icon: string;
+  readonly shownStats: readonly StatId[];
+  readonly apply: (stats: UpgradableStats) => void;
+};
+
+export type UpgradeDefinition = TomeDefinition | WeaponUnlock | BonusDefinition;
 
 /** Early levels build up the starting weapon before it can be replaced. */
 const WEAPON_UNLOCK_LEVEL = 5;
@@ -53,66 +90,38 @@ const WEAPON_UNLOCK_LEVEL = 5;
 /** Cards offered per level-up. */
 export const UPGRADE_CHOICE_COUNT = 3;
 
-export const UPGRADES: readonly UpgradeDefinition[] = [
+const WEAPON_UNLOCKS: readonly WeaponUnlock[] = [
   {
-    id: 'damage',
-    passiveId: 'damage_up',
-    name: 'Hasar +%20',
-    description: 'Silahın daha fazla hasar verir.',
-    apply: (stats) => {
-      stats.damage *= 1.2;
-    },
-  },
-  {
-    id: 'fire-rate',
-    passiveId: 'firerate_up',
-    name: 'Atış hızı +%25',
-    description: 'Silahın daha sık vurur.',
-    apply: (stats) => {
-      stats.fireRate *= 1.25;
-    },
-  },
-  {
-    id: 'move-speed',
-    passiveId: 'movespeed_up',
-    name: 'Hareket hızı +%15',
-    description: 'Daha hızlı koşarsın.',
-    apply: (stats) => {
-      stats.moveSpeed *= 1.15;
-    },
-  },
-  {
-    id: 'max-hp',
-    passiveId: 'maxhp_up',
-    name: 'Maks HP +20',
-    description: 'Maksimum canın artar ve 20 can yenilersin.',
-    apply: (stats) => {
-      stats.maxHp += 20;
-      stats.hp += 20;
-    },
-  },
-  {
-    id: 'projectile-speed',
-    passiveId: 'projectilespeed_up',
-    name: 'Mermi hızı +%30',
-    description: 'Mermilerin hedefe daha çabuk ulaşır.',
-    needsProjectiles: true,
-    apply: (stats) => {
-      stats.projectileSpeed *= 1.3;
-    },
-  },
-  {
+    kind: 'weapon',
     id: 'unlock-shotgun',
-    name: 'Shotgun Aç',
+    name: SHOTGUN.name,
     description: 'Silahının yerine geçer: kısa menzilde yayılan 6 saçma atar.',
-    weaponUnlock: 'shotgun',
+    icon: SHOTGUN.icon,
+    weapon: SHOTGUN.id,
     minLevel: WEAPON_UNLOCK_LEVEL,
   },
   {
+    kind: 'weapon',
     id: 'unlock-laser',
-    name: 'Laser Aç',
+    name: LASER.name,
     description: 'Silahının yerine geçer: çok hızlı ateş eder, 2 düşmanı delip geçer.',
-    weaponUnlock: 'laser',
+    icon: LASER.icon,
+    weapon: LASER.id,
     minLevel: WEAPON_UNLOCK_LEVEL,
   },
 ];
+
+export const UPGRADES: readonly UpgradeDefinition[] = [...TOMES, ...WEAPON_UNLOCKS];
+
+/** Offered once nothing else is left, or a level-up in a very long run would have no way out. */
+export const LAST_RESORT: BonusDefinition = {
+  kind: 'bonus',
+  id: 'feast',
+  name: 'Ziyafet',
+  description: 'Tüm canını yeniler.',
+  icon: '🍗',
+  shownStats: ['hp'],
+  apply: (stats) => {
+    stats.hp = stats.maxHp;
+  },
+};

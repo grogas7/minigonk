@@ -1,3 +1,4 @@
+import { createElement } from './createElement';
 import { toCssColor } from './toCssColor';
 
 const DURATION = 3; // Seconds of play.
@@ -14,37 +15,22 @@ type Toast = { readonly element: HTMLDivElement; timeLeft: number };
 
 /** Short messages below the timer, the newest one at the bottom. */
 export class Toasts {
-  readonly element: HTMLDivElement;
+  readonly element = createElement('div', 'toasts');
   private readonly toasts: Toast[] = [];
 
-  constructor() {
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;top:56px;left:50%;transform:translateX(-50%);display:flex;' +
-      'flex-direction:column;align-items:center;gap:8px;pointer-events:none;';
-  }
-
   show({ icon, title, description, color }: ToastContent): void {
-    const element = document.createElement('div');
-    element.style.cssText =
-      'display:flex;align-items:center;gap:12px;padding:8px 16px;color:#fff;' +
-      'background:rgba(0,0,0,0.7);border-radius:8px;font:12px monospace;white-space:nowrap;' +
-      `border:2px solid ${toCssColor(color)};`;
-
-    const iconLabel = document.createElement('span');
-    iconLabel.textContent = icon;
-    iconLabel.style.cssText = 'font-size:26px;';
-
-    const titleLabel = document.createElement('div');
-    titleLabel.textContent = title;
-    titleLabel.style.cssText = 'font-size:16px;font-weight:bold;';
-
-    const descriptionLabel = document.createElement('div');
-    descriptionLabel.textContent = description;
-
-    const text = document.createElement('div');
-    text.append(titleLabel, descriptionLabel);
-    element.append(iconLabel, text);
+    const element = createElement(
+      'div',
+      'toast',
+      createElement('span', 'toast__icon', icon),
+      createElement(
+        'div',
+        '',
+        createElement('div', 'toast__title', title),
+        createElement('div', 'toast__description', description),
+      ),
+    );
+    element.style.setProperty('--accent', toCssColor(color));
     this.element.append(element);
     this.toasts.push({ element, timeLeft: DURATION });
   }

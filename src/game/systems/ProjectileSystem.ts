@@ -91,12 +91,12 @@ export class ProjectileSystem {
 
   /** Damages the enemies on the last step's path until the projectile is used up. */
   private applyHits(projectile: Projectile, step: number): void {
-    const { weapon, hitPoint, damage, critChance } = projectile;
+    const { weapon, hitPoint, damage, critChance, scale } = projectile;
     let enemy = this.findFirstHit(projectile, step);
     while (enemy) {
       // The projectile itself may already be past the enemy at the end of the step.
       hitPoint.copy(enemy.position).addScaledVector(projectile.direction, -enemy.radius);
-      this.events.emit('weapon:impact', { weapon, position: hitPoint });
+      this.events.emit('weapon:impact', { weapon, position: hitPoint, scale });
       if (weapon.explosion) {
         this.explode(projectile, weapon.explosion);
         this.despawn(projectile);
@@ -115,11 +115,11 @@ export class ProjectileSystem {
 
   /** Damages everyone around the point of impact, including the enemy that was hit. */
   private explode(
-    { hitPoint, damage, critChance }: Projectile,
+    { hitPoint, damage, critChance, scale }: Projectile,
     { radius, damageMultiplier, shake }: ExplosionDefinition,
   ): void {
     this.events.emit('camera:shake', shake);
-    forEachEnemyWithin(this.enemies, hitPoint, radius, (enemy) =>
+    forEachEnemyWithin(this.enemies, hitPoint, radius * scale, (enemy) =>
       hitEnemy(enemy, damage * damageMultiplier, critChance),
     );
   }

@@ -20,6 +20,7 @@ export type ProjectileShape = 'arrow' | 'beam' | 'fireball' | 'shuriken';
 type WeaponBase = {
   readonly id: string;
   readonly name: string;
+  readonly icon: string;
   readonly damage: number; // Per hit.
   readonly fireRate: number; // Shots or pulses per second.
   readonly range: number; // Units.
@@ -68,6 +69,8 @@ export type AuraWeapon = WeaponBase & { readonly kind: 'aura' };
 
 export type WeaponDefinition = ProjectileWeapon | AuraWeapon;
 
+/** Between the additional projectiles of a weapon that fires only one by itself. */
+export const EXTRA_PROJECTILE_ANGLE = 0.14; // Radians.
 /** Factor on the damage of a critical hit. */
 export const CRIT_MULTIPLIER = 2;
 export const PROJECTILE_RADIUS = 0.15;
@@ -87,6 +90,7 @@ export const SHURIKEN_RADIUS = 0.48;
 export const AURA: AuraWeapon = {
   id: 'aura',
   name: 'Aura',
+  icon: '🌟',
   kind: 'aura',
   damage: 5,
   fireRate: 2.5, // A pulse every 0.4 seconds.
@@ -102,6 +106,7 @@ export const AURA: AuraWeapon = {
 export const FIRESTAFF: ProjectileWeapon = {
   id: 'firestaff',
   name: 'Firestaff',
+  icon: '🔥',
   kind: 'projectile',
   damage: 10,
   fireRate: 1.2,
@@ -127,6 +132,7 @@ export const FIRESTAFF: ProjectileWeapon = {
 export const SHURIKEN: ProjectileWeapon = {
   id: 'shuriken',
   name: 'Shuriken',
+  icon: '🌀',
   kind: 'projectile',
   damage: 4,
   fireRate: 4,
@@ -147,6 +153,7 @@ export const SHURIKEN: ProjectileWeapon = {
 export const SHOTGUN: ProjectileWeapon = {
   id: 'shotgun',
   name: 'Shotgun',
+  icon: '🏹',
   kind: 'projectile',
   damage: 5,
   fireRate: 1.5,
@@ -166,6 +173,7 @@ export const SHOTGUN: ProjectileWeapon = {
 export const LASER: ProjectileWeapon = {
   id: 'laser',
   name: 'Laser',
+  icon: '🔫',
   kind: 'projectile',
   damage: 1.5,
   fireRate: 8,
@@ -185,6 +193,7 @@ export const LASER: ProjectileWeapon = {
 export const PLASMA_BEAM: ProjectileWeapon = {
   id: 'plasma-beam',
   name: 'Plasma Beam',
+  icon: '☄️',
   kind: 'projectile',
   damage: 3,
   fireRate: 12,
@@ -203,6 +212,7 @@ export const PLASMA_BEAM: ProjectileWeapon = {
 export const DRAGON_SHOTGUN: ProjectileWeapon = {
   id: 'dragon-shotgun',
   name: 'Dragon Shotgun',
+  icon: '🐉',
   kind: 'projectile',
   damage: 8,
   fireRate: 2,

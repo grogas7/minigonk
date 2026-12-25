@@ -71,8 +71,11 @@ export const EVOLUTION_FLASH_COLOR = 0xffcc33;
 export const EVOLUTION_FLASH_DURATION = 0.6; // Seconds.
 
 export const DAMAGE_NUMBER_LIFETIME = 0.7; // Seconds.
-/** When more hits land at once, the oldest numbers are replaced. */
-export const MAX_DAMAGE_NUMBERS = 64;
+/**
+ * Further hits on enemies get none, or no number would stay long enough to be read. Each of them is
+ * a layer of the page: with 64, a late weapon in a crowd cost a fifth of the frame rate.
+ */
+export const MAX_DAMAGE_NUMBERS = 40;
 export const DAMAGE_NUMBER_JITTER = 0.4; // Largest random offset per axis, in units.
 
 export const PROJECTILE_EMISSIVE_INTENSITY = 2;

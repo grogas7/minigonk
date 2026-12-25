@@ -79,14 +79,14 @@ export class ParticleSystem {
     events.on('enemy:projectilehit', ({ position, color }) => {
       this.emit(ENEMY_PROJECTILE_HIT_BURST, position, color);
     });
-    events.on('weapon:impact', ({ weapon, position }) => {
+    events.on('weapon:impact', ({ weapon, position, scale }) => {
       for (const burst of weapon.impact.bursts) {
-        this.emit(burst, position, weapon.color);
+        this.emit(burst, position, weapon.color, scale);
       }
     });
-    events.on('weapon:trail', ({ weapon, position }) => {
+    events.on('weapon:trail', ({ weapon, position, scale }) => {
       if (weapon.trail) {
-        this.emit(weapon.trail, position, weapon.color);
+        this.emit(weapon.trail, position, weapon.color, scale);
       }
     });
   }
@@ -116,7 +116,12 @@ export class ParticleSystem {
     this.material.dispose();
   }
 
-  private emit(burst: ParticleBurst, origin: Readonly<THREE.Vector3>, color: number): void {
+  private emit(
+    burst: ParticleBurst,
+    origin: Readonly<THREE.Vector3>,
+    color: number,
+    scale = 1,
+  ): void {
     const { minCount, maxCount, size, speed } = burst;
     const { lifetime = PARTICLE_LIFETIME, gravity = 0, stretch = 1, glow = 1 } = burst;
     const wanted = minCount + Math.floor(Math.random() * (maxCount - minCount + 1));
@@ -127,9 +132,11 @@ export class ParticleSystem {
       particle.velocity.randomDirection();
       // Upward only, so no particle disappears into the ground.
       particle.velocity.y = Math.abs(particle.velocity.y);
-      particle.velocity.multiplyScalar(speed * THREE.MathUtils.randFloat(MIN_SPEED_SHARE, 1));
+      particle.velocity.multiplyScalar(
+        speed * scale * THREE.MathUtils.randFloat(MIN_SPEED_SHARE, 1),
+      );
       particle.color.set(burst.color ?? color).multiplyScalar(glow);
-      particle.size = size;
+      particle.size = size * scale;
       particle.stretch = stretch;
       particle.gravity = gravity;
       particle.lifetime = lifetime;

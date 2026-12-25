@@ -1,18 +1,16 @@
+import { createElement } from './createElement';
+import './hud.css';
+
 const REFRESH_INTERVAL = 0.5; // Seconds.
 const SMOOTHING = 0.1;
 
 export class FpsCounter {
-  private readonly element: HTMLDivElement;
+  private readonly element = createElement('div', 'fps', '-- FPS');
   private smoothedDt = 0;
   private elapsed = 0;
 
   constructor() {
-    this.element = document.createElement('div');
-    this.element.style.cssText =
-      'position:absolute;top:8px;right:8px;padding:4px 8px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
-    this.element.textContent = '-- FPS';
-    document.body.appendChild(this.element);
+    document.body.append(this.element);
   }
 
   dispose(): void {

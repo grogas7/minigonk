@@ -9,38 +9,40 @@ import type {
   PlayerProgress,
   PlayerWeapon,
   SkillStatus,
+  TomeLearned,
 } from '../entities/GameEvents';
 import { ComboPopup } from './ComboPopup';
+import { createElement } from './createElement';
 import { formatTime } from './formatTime';
 import { SkillIndicator } from './SkillIndicator';
+import { SlotRow } from './SlotRow';
 import { Toasts } from './Toasts';
 import { toCssColor } from './toCssColor';
+import './hud.css';
 
-// Identical animations: switching between them restarts the pulse without forcing a reflow.
+/** See `hud.css`. */
 const KILL_PULSES = ['kill-pulse-a', 'kill-pulse-b'] as const;
-const KILL_PULSE_KEYFRAMES = '{from{transform:scale(1.25)}to{transform:scale(1)}}';
 
 export class Hud {
-  private readonly fill: HTMLDivElement;
-  private readonly label: HTMLDivElement;
-  private readonly xpFill: HTMLDivElement;
-  private readonly levelLabel: HTMLDivElement;
-  private readonly weaponLabel: HTMLDivElement;
-  private readonly timerLabel: HTMLDivElement;
-  private readonly killsLabel: HTMLDivElement;
+  private readonly element: HTMLDivElement;
+  private readonly healthFill = createElement('div', 'bar__fill');
+  private readonly healthLabel = createElement('div', 'bar__label');
+  private readonly xpFill = createElement('div', 'bar__fill');
+  private readonly levelLabel = createElement('div', 'chip chip--level');
+  private readonly weaponLabel = createElement('div', 'chip');
+  private readonly timerLabel = createElement('div', 'hud__timer');
+  private readonly killsLabel = createElement('div', 'chip chip--kills');
   private killPulseIndex: 0 | 1 = 0;
   private shownKills = 0;
   /** The kills up to the latest pulse. */
   private pulsedKills = 0;
-  private readonly coinsLabel: HTMLDivElement;
-  /** The items found during the run. */
-  private readonly itemRow: HTMLDivElement;
-  /** The labels with the number of copies, by the id of the item. */
-  private readonly itemCounts = new Map<string, HTMLSpanElement>();
+  private readonly coinsLabel = createElement('div', 'chip chip--coins');
+  /** The tomes and items of the run. */
+  private readonly tomes = new SlotRow();
+  private readonly items = new SlotRow();
   private readonly skillIndicator: SkillIndicator;
   private readonly toasts = new Toasts();
   private readonly comboPopup = new ComboPopup();
-  private readonly elements: readonly HTMLElement[];
 
   constructor(
     events: EventBus<GameEvents>,
@@ -50,84 +52,25 @@ export class Hud {
     initialWeapon: PlayerWeapon,
     skillStatus: SkillStatus,
   ) {
-    const bar = document.createElement('div');
-    bar.style.cssText =
-      'position:absolute;top:8px;left:8px;width:200px;height:20px;' +
-      'background:rgba(0,0,0,0.5);pointer-events:none;';
-
-    this.fill = document.createElement('div');
-    this.fill.style.cssText = 'height:100%;background:#d33;';
-
-    this.label = document.createElement('div');
-    this.label.style.cssText =
-      'position:absolute;inset:0;color:#fff;font:12px/20px monospace;text-align:center;';
-
-    bar.append(this.fill, this.label);
-
-    // Thin enough to fit above the health bar and the FPS counter.
-    const xpBar = document.createElement('div');
-    xpBar.style.cssText =
-      'position:absolute;top:0;left:0;right:0;height:6px;' +
-      'background:rgba(0,0,0,0.5);pointer-events:none;';
-
-    this.xpFill = document.createElement('div');
-    this.xpFill.style.cssText = 'height:100%;background:#39f;';
-    xpBar.append(this.xpFill);
-
-    this.levelLabel = document.createElement('div');
-    this.levelLabel.style.cssText =
-      'position:absolute;top:32px;left:8px;padding:4px 8px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
-
-    this.weaponLabel = document.createElement('div');
-    this.weaponLabel.style.cssText =
-      'position:absolute;top:60px;left:8px;padding:4px 8px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
-
-    this.timerLabel = document.createElement('div');
-    this.timerLabel.style.cssText =
-      'position:absolute;top:8px;left:50%;transform:translateX(-50%);padding:4px 12px;' +
-      'color:#fff;background:rgba(0,0,0,0.5);font:20px monospace;pointer-events:none;';
-
-    // Below the FPS counter, which occupies the corner itself.
-    this.killsLabel = document.createElement('div');
-    this.killsLabel.style.cssText =
-      'position:absolute;top:36px;right:8px;padding:4px 8px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;' +
-      // Grows away from the edge of the screen.
-      'transform-origin:right center;animation:0.18s ease-out;';
-    const killPulseStyle = document.createElement('style');
-    killPulseStyle.textContent = KILL_PULSES.map(
-      (name) => `@keyframes ${name}${KILL_PULSE_KEYFRAMES}`,
-    ).join('');
-
-    this.coinsLabel = document.createElement('div');
-    this.coinsLabel.style.cssText =
-      'position:absolute;top:64px;right:8px;padding:4px 8px;color:#fc3;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
-
-    this.itemRow = document.createElement('div');
-    this.itemRow.style.cssText =
-      'position:absolute;left:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;' +
-      'max-width:30vw;pointer-events:none;';
-
     this.skillIndicator = new SkillIndicator(skillStatus);
-
-    this.elements = [
-      xpBar,
-      bar,
-      this.levelLabel,
-      this.weaponLabel,
+    this.element = createElement(
+      'div',
+      'hud',
+      createElement('div', 'bar bar--xp', this.xpFill),
+      createElement(
+        'div',
+        'hud__status',
+        createElement('div', 'bar bar--health', this.healthFill, this.healthLabel),
+        createElement('div', 'hud__chips', this.levelLabel, this.weaponLabel),
+      ),
       this.timerLabel,
-      this.killsLabel,
-      this.coinsLabel,
-      this.itemRow,
+      createElement('div', 'hud__score', this.killsLabel, this.coinsLabel),
+      createElement('div', 'hud__collection', this.tomes.element, this.items.element),
       this.skillIndicator.element,
       this.toasts.element,
       this.comboPopup.element,
-      killPulseStyle,
-    ];
-    document.body.append(...this.elements);
+    );
+    document.body.append(this.element);
 
     this.showHealth(initialHealth);
     this.showProgress(initialProgress);
@@ -141,6 +84,7 @@ export class Hud {
     events.on('player:xpgained', this.showProgress);
     events.on('stats:changed', this.showStats);
     events.on('item:collected', this.showItem);
+    events.on('tome:learned', this.showTome);
     events.on('streak:reached', this.comboPopup.show);
     events.on('skill:acquired', this.skillIndicator.showSkill);
     events.on('skill:acquired', this.announceSkill);
@@ -155,31 +99,33 @@ export class Hud {
   }
 
   dispose(): void {
-    for (const element of this.elements) {
-      element.remove();
-    }
+    this.element.remove();
   }
 
   private readonly showHealth = ({ hp, maxHp }: PlayerHealth): void => {
-    this.fill.style.width = `${(hp / maxHp) * 100}%`;
+    fillBar(this.healthFill, hp / maxHp);
     // Elites deal fractional damage. Rounded up, so that a living player never shows 0.
-    this.label.textContent = `${Math.ceil(hp)} / ${maxHp}`;
+    const text = `${Math.ceil(hp)} / ${maxHp}`;
+    // Lifesteal heals by a fraction in every frame, which must not cause a layout each time.
+    if (text !== this.healthLabel.textContent) {
+      this.healthLabel.textContent = text;
+    }
   };
 
   private readonly showProgress = ({ level, xp, xpToNext }: PlayerProgress): void => {
-    this.xpFill.style.width = `${(xp / xpToNext) * 100}%`;
+    fillBar(this.xpFill, xp / xpToNext);
     this.levelLabel.textContent = `Lv ${level}`;
   };
 
   private readonly showWeapon = ({ weapon }: PlayerWeapon): void => {
-    this.weaponLabel.textContent = `Silah: ${weapon.name}`;
+    this.weaponLabel.textContent = `${weapon.icon} ${weapon.name}`;
   };
 
   private readonly showStats = ({ survivalTime, kills, coins }: GameStats): void => {
     this.timerLabel.textContent = formatTime(survivalTime);
-    this.killsLabel.textContent = `Öldürülen: ${kills}`;
+    this.killsLabel.textContent = `💀 ${kills}`;
     this.shownKills = kills;
-    this.coinsLabel.textContent = `Altın: ${coins}`;
+    this.coinsLabel.textContent = `🪙 ${coins}`;
   };
 
   /** Once per frame: two switches of the animation would cancel each other out. */
@@ -196,27 +142,21 @@ export class Hud {
     const { id, name, description, rarity, icon } = item;
     const { color } = RARITIES[rarity];
     this.toasts.show({ icon, title: `Yeni eşya: ${name}`, description, color });
+    const slot = this.items.show(id, icon, count > 1 ? `×${count}` : '');
+    slot.style.setProperty('--accent', toCssColor(color));
+  };
 
-    let countLabel = this.itemCounts.get(id);
-    if (!countLabel) {
-      const slot = document.createElement('div');
-      slot.style.cssText =
-        'position:relative;box-sizing:border-box;width:38px;height:38px;font-size:20px;' +
-        'line-height:34px;text-align:center;background:rgba(0,0,0,0.5);border-radius:6px;' +
-        `border:2px solid ${toCssColor(color)};`;
-      slot.textContent = icon;
-      countLabel = document.createElement('span');
-      countLabel.style.cssText =
-        'position:absolute;right:2px;bottom:0;color:#fff;font:bold 12px monospace;' +
-        'text-shadow:0 0 3px #000,0 0 3px #000;';
-      slot.append(countLabel);
-      this.itemRow.append(slot);
-      this.itemCounts.set(id, countLabel);
-    }
-    countLabel.textContent = count > 1 ? `×${count}` : '';
+  private readonly showTome = ({ tome, level }: TomeLearned): void => {
+    const slot = this.tomes.show(tome.id, tome.icon, `${level}`);
+    slot.classList.add('slot--tome');
+    slot.classList.toggle('slot--complete', level >= tome.maxLevel);
   };
 
   private readonly announceSkill = ({ icon, name, description, color }: SkillDefinition): void => {
     this.toasts.show({ icon, title: `Yeni Yetenek: ${name}!`, description, color });
   };
+}
+
+function fillBar(fill: HTMLElement, share: number): void {
+  fill.style.transform = `translateX(${(share - 1) * 100}%)`;
 }
