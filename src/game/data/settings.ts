@@ -1,0 +1,64 @@
+/** Volumes are linear gains from 0 to 1. */
+export type AudioSettings = {
+  readonly master: number;
+  readonly sfx: number;
+  readonly music: number;
+  readonly muted: boolean;
+};
+
+/** Used until the player changes them. */
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  master: 0.8,
+  sfx: 0.8,
+  music: 0.4,
+  muted: false,
+};
+
+export type SoundDefinition = {
+  readonly file: string; // Relative to `public/`.
+  readonly volume: number; // Balances the sounds against each other.
+  readonly minInterval: number; // Seconds; repeats that come sooner are dropped.
+  readonly delay?: number; // Seconds. Defaults to 0.
+};
+
+export type SoundId =
+  | 'shoot'
+  | 'hit'
+  | 'enemy_death'
+  | 'player_hit'
+  | 'player_death'
+  | 'levelup'
+  | 'boss_spawn'
+  | 'boss_death'
+  | 'boss_hit'
+  | 'ui_click'
+  | 'ui_purchase'
+  | 'pickup'
+  | 'gameover';
+
+// The constant sounds of combat are quiet, so that rare, important ones stand out.
+export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
+  shoot: { file: 'sounds/shoot.wav', volume: 0.25, minInterval: 0.05 },
+  hit: { file: 'sounds/hit.wav', volume: 0.25, minInterval: 0.06 },
+  enemy_death: { file: 'sounds/enemy_death.wav', volume: 0.35, minInterval: 0.06 },
+  player_hit: { file: 'sounds/player_hit.wav', volume: 0.7, minInterval: 0.1 },
+  player_death: { file: 'sounds/player_death.wav', volume: 0.8, minInterval: 0 },
+  levelup: { file: 'sounds/levelup.wav', volume: 0.6, minInterval: 0.1 },
+  boss_spawn: { file: 'sounds/boss_spawn.wav', volume: 0.9, minInterval: 0 },
+  boss_death: { file: 'sounds/boss_death.wav', volume: 0.9, minInterval: 0 },
+  boss_hit: { file: 'sounds/boss_hit.wav', volume: 0.35, minInterval: 0.08 },
+  ui_click: { file: 'sounds/ui_click.wav', volume: 0.5, minInterval: 0.05 },
+  ui_purchase: { file: 'sounds/ui_purchase.wav', volume: 0.6, minInterval: 0.05 },
+  pickup: { file: 'sounds/pickup.wav', volume: 0.3, minInterval: 0.05 },
+  // Starts once the player's death has been heard.
+  gameover: { file: 'sounds/gameover.wav', volume: 0.7, minInterval: 0, delay: 0.45 },
+};
+
+export const MUSIC_FILE = 'music/background.ogg';
+export const MUSIC_FADE_OUT = 0.4; // Seconds.
+
+/** Further plays of a sound are dropped while this many copies of it are playing. */
+export const MAX_VOICES_PER_SOUND = 4;
+
+/** Files that take longer to load are skipped, so that audio never blocks the game. */
+export const AUDIO_LOAD_TIMEOUT = 10; // Seconds.

@@ -1,0 +1,46 @@
+AUDIO
+
+All audio is CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), downloaded from
+OpenGameArt. Sound effects were trimmed, leveled and converted to mono WAV; the music was
+converted to Ogg Vorbis.
+
+Sci-Fi Sounds, Kenney (https://opengameart.org/content/sci-fi-sounds)
+  shoot         laserSmall_000
+  hit           impactMetal_004
+  boss_hit      impactMetal_001
+  enemy_death   explosionCrunch_000
+  boss_death    explosionCrunch_004
+  boss_spawn    lowFrequency_explosion_000
+  player_hit    laserSmall_004
+
+Interface Sounds, Kenney (https://opengameart.org/content/interface-sounds)
+  ui_click      click_001
+  ui_purchase   confirmation_001
+  pickup        drop_004
+
+63 Digital Sound Effects, Kenney
+(https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc)
+  player_death  phaserDown3
+
+85 Short Music Jingles, Kenney (https://opengameart.org/content/85-short-music-jingles)
+  levelup       jingles_NES12
+  gameover      jingles_NES11
+
+Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-epic-orchestra-loop)
+  background    determined_pursuit_loop
+
+
+3D MODELS
+
+All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified.
+
+Quaternius (https://quaternius.com), downloaded from Poly Pizza
+  monsters/slime      Green Blob         https://poly.pizza/m/y4kJh8EeYS
+  monsters/runner     Dino               https://poly.pizza/m/wuerCFCWNR
+  monsters/tank       Yeti               https://poly.pizza/m/ceRHrn8HHE
+  monsters/boss       Demon              https://poly.pizza/m/LnfIziKv4o
+  characters/player   Character Soldier  https://poly.pizza/m/PpLF4rt4ah
+The monsters are part of Ultimate Monsters (https://quaternius.com/packs/ultimatemonsters.html).
+
+Blaster Kit 2.1, Kenney (https://opengameart.org/content/blaster-kit)
+  blaster/blaster     blaster-b

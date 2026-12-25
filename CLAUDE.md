@@ -1,0 +1,133 @@
+# Megabonk Clone
+
+A browser-based 3D survivors-like (auto-attacking, wave-based) inspired by Megabonk.
+Stack: Vite, TypeScript (strict), Three.js. No game engine or UI framework.
+
+## Commands
+
+- `npm run dev`: dev server at http://localhost:5173
+- `npm run typecheck`: type check only
+- `npm run build`: type check and production build into `dist/`
+- `npm run preview`: serve the production build
+
+## Project rules
+
+- All code, identifiers and comments are in English.
+- `npm run build` must pass before work is considered done.
+- Ask before adding a runtime dependency.
+- Use original or properly licensed assets only; never copy assets from Megabonk.
+
+## Folder structure
+
+`src/main.ts` is the entry point and the only wiring point: it creates the objects and
+registers them with `Game` through `addUpdater()`. Updaters run in registration order.
+The flow is `ui/LoadingScreen` (while `AudioManager.preload()` and `AssetLoader.preload()` run), `ui/MetaShopScreen`,
+`ui/CharacterSelect`, the run, then the shop again, without reloading the page. `Game`,
+`MetaProgress`, `AudioManager`, `CameraSettings`, `AssetLoader` and the `UiEvents` bus are created once; everything else is
+created per run in `startRun()` and must be cleaned up when the run ends: anything that adds
+DOM elements, window listeners or GPU resources needs a `dispose()` called from there.
+`PlayerStats` starts from the character's `baseStats` and `startingWeapon`, and the permanent
+upgrades from `data/metaUpgrades.ts` are applied on top.
+
+Responsibilities of the `src/game/` folders:
+
+| Folder | Responsibility | Must not |
+| --- | --- | --- |
+| `core/` | Game loop, renderer, camera, input, asset loading, audio, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
+| `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups | Contain logic spanning several entities |
+| `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
+| `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, character select, level-up screen | Change gameplay state directly |
+| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, audio and camera settings | Contain logic or import Three.js |
+
+`data` imports from no other game folder. `core` must not depend on specific systems or
+UI screens, nor on entities; `main.ts` wires them together.
+
+## Systems
+
+One file per system in `src/game/systems/`. Update the status as they land.
+
+| System | Responsibility | Status |
+| --- | --- | --- |
+| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (XZ movement only) |
+| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
+| `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
+| `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
+| `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
+| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
+| `CombatSystem` | Damage, knockback, death | Planned |
+| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact and projectile hits | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
+| `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
+| `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
+
+## Models
+
+| Part | Responsibility | Status |
+| --- | --- | --- |
+| `core/AssetLoader` | Loads the glTF models once per page, scales them and hands out copies | Landed |
+| `entities/AnimatedModel` | One entity's copy: own materials, idle and walk animation | Landed |
+| `entities/HitFlash` | Hit flash on the materials of a model or a fallback shape | Landed |
+
+- Files, sizes, clip names and the weapon mount are in `data/models.ts`. To add a model, extend
+  `ModelId` and `MODELS` and put the GLB file in `public/models/`.
+- `AssetLoader.get()` returns `null` for a missing model and entities must then show a primitive
+  shape: a missing file must never break the game.
+- Copies share geometries and textures, which belong to `AssetLoader`. Materials and skeletons
+  belong to the copy and are released by `AnimatedModel.dispose()`.
+- Set `mergeParts` for models that appear in crowds: it draws all materials as one mesh with
+  vertex colors, which doubled the frame rate at 100 enemies.
+- Enemies are pooled per definition id, because each keeps the model of its type.
+- Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`.
+- Record the source and license of every model in `public/CREDITS.txt`; CC0 only so far.
+
+## Audio
+
+- `core/AudioManager.ts` plays everything through the Web Audio API. Systems, entities and UI
+  screens never call `play`: they emit events, and `main.ts` maps those to sounds. The one
+  exception is `ui/SettingsPanel`, which sets the volumes directly.
+- Run events live in `entities/GameEvents.ts` (one bus per run), menu events (`ui:click`,
+  `ui:purchase`, `ui:mutechanged`) in `ui/UiEvents.ts` (one bus for the page).
+- Files, per-sound volume, throttling and default volumes are in `data/settings.ts`. To add a
+  sound, extend `SoundId` and `SOUNDS`, put the file in `public/sounds/` and map its event.
+- Music loops during a run, stops on game over and restarts with the next run.
+- A hidden tab pauses the game and all audio (`visibilitychange` in `main.ts`).
+- Missing or undecodable files must stay silent, never break the game.
+- Record the source and license of every audio file in `public/CREDITS.txt`; CC0 only so far.
+- Volumes and mute are saved in `localStorage` under `megabonk.audio`.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD / arrow keys | Move |
+| Mouse wheel | Zoom the camera |
+| Right mouse button + drag | Pan the camera; it returns to the player after release |
+| M | Toggle mute, also in the menus |
+
+- `core/Input` owns the mouse listeners of a run; `FollowCamera` (`core/Camera.ts`) polls it.
+- Zoom and pan limits and speeds are in `data/camera.ts`. Zooming never changes the angle.
+- The zoom sensitivity is set in `ui/SettingsPanel`, saved in `localStorage` under
+  `megabonk.camera` and applied when a run starts.
+
+## Code style
+
+- 2-space indent, single quotes, semicolons, trailing commas.
+- `PascalCase` for classes and types (and files that export a class), `camelCase` for
+  functions and variables, `UPPER_SNAKE_CASE` for constants.
+- Named exports only, except where a tool requires a default export (`vite.config.ts`).
+- Use `import type` for type-only imports.
+- No `any` and no non-null assertions (`!`); narrow types explicitly.
+- Comments explain why, not what.
+- Put balance values in `data/`, not inline in systems.
+
+## Runtime conventions
+
+- Units: 1 world unit = 1 meter, +Y is up, time is in seconds, angles in radians.
+- Systems expose `update(dt: number): void`. Scale all movement by `dt`. `Game` passes
+  the real frame time, so clamp `dt` in each system to avoid a huge step after a
+  background tab.
+- `Game.pause(reason)` counts reasons: `'user'` (level-up, game over; the default) and
+  `'tab'` (hidden tab). `resume(reason)` withdraws only its own.
+- Avoid allocations in per-frame code; reuse vectors and temporary objects.
+- Pool enemies, projectiles and pickups. Use `InstancedMesh` for large crowds.
+- Dispose geometries, materials and textures when they are permanently removed.

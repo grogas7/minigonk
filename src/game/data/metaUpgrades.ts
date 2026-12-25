@@ -1,0 +1,69 @@
+import type { UpgradableStats } from './upgrades';
+
+/** A permanent upgrade, bought between runs and applied at the start of each one. */
+export type MetaUpgradeDefinition = {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly maxLevel: number;
+  readonly baseCost: number; // Coins for the first level.
+  readonly costMultiplier: number; // Per level already owned.
+  readonly apply: (stats: UpgradableStats, level: number) => void;
+};
+
+export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
+  {
+    id: 'starting-damage',
+    name: 'Başlangıç Hasarı',
+    description: 'Seviye başına +2 hasar.',
+    maxLevel: 5,
+    baseCost: 30,
+    costMultiplier: 2,
+    apply: (stats, level) => {
+      stats.damage += 2 * level;
+    },
+  },
+  {
+    id: 'starting-hp',
+    name: 'Başlangıç Canı',
+    description: 'Seviye başına +15 maksimum can.',
+    maxLevel: 5,
+    baseCost: 25,
+    costMultiplier: 2,
+    apply: (stats, level) => {
+      stats.maxHp += 15 * level;
+      stats.hp += 15 * level;
+    },
+  },
+  {
+    id: 'move-speed',
+    name: 'Hareket Hızı',
+    description: 'Seviye başına +%5 hareket hızı.',
+    maxLevel: 5,
+    baseCost: 25,
+    costMultiplier: 2,
+    apply: (stats, level) => {
+      stats.moveSpeed *= 1 + 0.05 * level;
+    },
+  },
+  {
+    id: 'coin-bonus',
+    name: 'Altın Şansı',
+    description: 'Seviye başına +%20 altın kazanımı.',
+    maxLevel: 5,
+    baseCost: 40,
+    costMultiplier: 2,
+    apply: (stats, level) => {
+      stats.coinBonusPercent += 20 * level;
+    },
+  },
+];
+
+/** Coins needed to advance from `currentLevel` to the next one. */
+export function metaUpgradeCost(
+  { baseCost, costMultiplier }: MetaUpgradeDefinition,
+  currentLevel: number,
+): number {
+  // Rounded, because a fractional multiplier must not lead to fractional coins.
+  return Math.round(baseCost * costMultiplier ** currentLevel);
+}

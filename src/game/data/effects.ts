@@ -1,0 +1,49 @@
+/** A camera shake that fades out over its duration. */
+export type CameraShake = {
+  readonly intensity: number; // Largest offset per axis, in units.
+  readonly duration: number; // Seconds.
+};
+
+export type ParticleBurst = {
+  readonly minCount: number;
+  readonly maxCount: number;
+  readonly size: number; // Diameter in units at the start; shrinks to 0.
+  readonly speed: number; // Units per second of the fastest particles.
+};
+
+export const ENEMY_HIT_FLASH_COLOR = 0xffffff;
+export const ENEMY_HIT_FLASH_DURATION = 0.08; // Seconds.
+
+export const PLAYER_HIT_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
+export const LEVEL_UP_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
+export const BOSS_DEATH_SHAKE: CameraShake = { intensity: 0.4, duration: 0.3 };
+
+export const DAMAGE_NUMBER_LIFETIME = 0.7; // Seconds.
+/** When more hits land at once, the oldest numbers are replaced. */
+export const MAX_DAMAGE_NUMBERS = 64;
+export const DAMAGE_NUMBER_JITTER = 0.4; // Largest random offset per axis, in units.
+
+export const PROJECTILE_EMISSIVE_INTENSITY = 2;
+/** Share of white in the glow of the core, which is what makes it look hot. */
+export const PROJECTILE_CORE_WHITENESS = 0.15;
+export const PROJECTILE_HALO_SCALE = 1.8; // Relative to the projectile.
+export const PROJECTILE_HALO_OPACITY = 0.35;
+
+export const PARTICLE_LIFETIME = 0.5; // Seconds.
+/** Bursts beyond this many living particles are cut short to protect the frame rate. */
+export const MAX_PARTICLES = 512;
+
+export const ENEMY_DEATH_BURST: ParticleBurst = { minCount: 8, maxCount: 12, size: 0.25, speed: 5 };
+export const BOSS_DEATH_BURST: ParticleBurst = { minCount: 32, maxCount: 40, size: 0.5, speed: 9 };
+export const ENEMY_CONTACT_BURST: ParticleBurst = {
+  minCount: 4,
+  maxCount: 6,
+  size: 0.25,
+  speed: 5,
+};
+export const PROJECTILE_HIT_BURST: ParticleBurst = {
+  minCount: 3,
+  maxCount: 4,
+  size: 0.12,
+  speed: 4,
+};

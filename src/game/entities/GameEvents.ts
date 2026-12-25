@@ -1,0 +1,56 @@
+import type { Vector3 } from 'three';
+import type { CameraShake } from '../data/effects';
+import type { Enemy } from './Enemy';
+import type { Player } from './Player';
+import type { Projectile } from './Projectile';
+import type { XpOrb } from './XpOrb';
+
+/** Read-only view, so listeners such as the HUD cannot change the player. */
+export type PlayerHealth = Readonly<Pick<Player, 'hp' | 'maxHp'>>;
+
+export type PlayerProgress = Readonly<Pick<Player, 'level' | 'xp' | 'xpToNext'>>;
+
+export type GameStats = {
+  readonly survivalTime: number; // Seconds, excluding time spent paused.
+  readonly kills: number;
+  readonly level: number;
+  readonly coins: number;
+};
+
+export type ProjectileFired = Readonly<Pick<Projectile, 'position' | 'color'>>;
+
+export type ProjectileHit = Readonly<Pick<Projectile, 'hitPoint' | 'color'>>;
+
+export type DamageDealt = {
+  /** Live position of the target; copy it to keep it. */
+  readonly position: Readonly<Vector3>;
+  readonly amount: number;
+  readonly target: 'enemy' | 'player';
+  readonly isCrit?: boolean;
+  readonly isBoss?: boolean;
+};
+
+export type PickupCollected = Readonly<Pick<XpOrb, 'position' | 'xp'>>;
+
+export type EnemyContact = {
+  /** The top of the enemy. Reused, so copy it to keep it. */
+  readonly position: Readonly<Vector3>;
+  readonly color: number;
+};
+
+export type GameEvents = {
+  'boss:spawned': Enemy;
+  'camera:shake': CameraShake;
+  'damage:dealt': DamageDealt;
+  'enemy:contacted': EnemyContact;
+  'enemy:died': Enemy;
+  'pickup:collected': PickupCollected;
+  'player:damaged': PlayerHealth;
+  'player:died': PlayerHealth;
+  'player:xpgained': PlayerProgress;
+  'player:levelup': PlayerProgress;
+  'player:upgraded': PlayerHealth;
+  'projectile:fired': ProjectileFired;
+  'projectile:hit': ProjectileHit;
+  'stats:changed': GameStats;
+};

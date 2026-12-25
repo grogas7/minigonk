@@ -1,0 +1,106 @@
+import * as THREE from 'three';
+import type { PlayerStats } from '../core/PlayerStats';
+import {
+  PROJECTILE_CORE_WHITENESS,
+  PROJECTILE_EMISSIVE_INTENSITY,
+  PROJECTILE_HALO_OPACITY,
+  PROJECTILE_HALO_SCALE,
+} from '../data/effects';
+import { ARROW_LENGTH, BEAM_LENGTH, BEAM_RADIUS, PROJECTILE_RADIUS } from '../data/weapons';
+import type { ProjectileShape, WeaponDefinition } from '../data/weapons';
+import type { Enemy } from './Enemy';
+
+// Shared by all projectiles. The long shapes are turned from Y to +Z, the flight direction.
+const GEOMETRIES: Readonly<Record<ProjectileShape, THREE.BufferGeometry>> = {
+  ball: new THREE.SphereGeometry(PROJECTILE_RADIUS, 8, 6),
+  arrow: new THREE.ConeGeometry(PROJECTILE_RADIUS * 0.7, ARROW_LENGTH, 6).rotateX(Math.PI / 2),
+  beam: new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_LENGTH, 6).rotateX(Math.PI / 2),
+};
+const WHITE = new THREE.Color(0xffffff);
+const UP = new THREE.Vector3(0, 1, 0);
+
+export class Projectile {
+  readonly mesh: THREE.Mesh;
+  readonly direction = new THREE.Vector3();
+  readonly radius = PROJECTILE_RADIUS;
+  speed = 0;
+  damage = 0;
+  /** Distance left before the projectile expires. */
+  remainingRange = 0;
+  /** Enemies it can still pass through. */
+  remainingPierces = 0;
+  /** Enemies already hit, so that passing through one damages it only once. */
+  readonly hitEnemies: Enemy[] = [];
+  /** Where the latest hit landed on the enemy's surface. */
+  readonly hitPoint = new THREE.Vector3();
+  color = 0;
+  alive = false;
+
+  // Emissive, so shots glow in their own color from every angle.
+  private readonly material = new THREE.MeshLambertMaterial({
+    emissiveIntensity: PROJECTILE_EMISSIVE_INTENSITY,
+  });
+  private readonly haloMaterial = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: PROJECTILE_HALO_OPACITY,
+    blending: THREE.AdditiveBlending,
+    // Overlapping halos must not cut into each other.
+    depthWrite: false,
+  });
+
+  private readonly halo: THREE.Mesh;
+
+  constructor() {
+    this.mesh = new THREE.Mesh(GEOMETRIES.ball, this.material);
+    // Purely visual: hits still use `radius`.
+    this.halo = new THREE.Mesh(GEOMETRIES.ball, this.haloMaterial);
+    this.mesh.add(this.halo);
+  }
+
+  get position(): THREE.Vector3 {
+    return this.mesh.position;
+  }
+
+  /**
+   * Prepares a new or pooled projectile for a shot along the ground plane,
+   * turned away from the target by `angle` radians.
+   */
+  reset(
+    weapon: WeaponDefinition,
+    stats: Readonly<PlayerStats>,
+    origin: THREE.Vector3,
+    target: THREE.Vector3,
+    angle: number,
+  ): void {
+    this.speed = stats.projectileSpeed;
+    this.damage = stats.damage;
+    this.remainingRange = stats.range;
+    this.remainingPierces = weapon.piercing ?? 0;
+    this.hitEnemies.length = 0;
+    this.color = weapon.color;
+    this.material.color.set(weapon.color);
+    // Intensity alone would change nothing for a pure color, whose channels are already
+    // either 0 or at their maximum.
+    this.material.emissive.set(weapon.color).lerp(WHITE, PROJECTILE_CORE_WHITENESS);
+    this.haloMaterial.color.set(weapon.color);
+    const geometry = GEOMETRIES[weapon.projectileShape];
+    this.mesh.geometry = geometry;
+    this.halo.geometry = geometry;
+    // Only thickened, so that the halo of a long shape does not stick out far at its ends.
+    this.halo.scale.set(
+      PROJECTILE_HALO_SCALE,
+      PROJECTILE_HALO_SCALE,
+      weapon.projectileShape === 'ball' ? PROJECTILE_HALO_SCALE : 1.1,
+    );
+    this.position.copy(origin);
+    this.direction.subVectors(target, origin).setY(0).normalize().applyAxisAngle(UP, angle);
+    this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
+    this.alive = true;
+  }
+
+  /** The geometries are shared, so only the materials are released. */
+  dispose(): void {
+    this.material.dispose();
+    this.haloMaterial.dispose();
+  }
+}

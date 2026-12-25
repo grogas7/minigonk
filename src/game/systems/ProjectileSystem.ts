@@ -1,0 +1,123 @@
+import type * as THREE from 'three';
+import type { EventBus } from '../core/EventBus';
+import type { PlayerStats } from '../core/PlayerStats';
+import type { Enemy } from '../entities/Enemy';
+import type { GameEvents } from '../entities/GameEvents';
+import { Projectile } from '../entities/Projectile';
+
+const MAX_DT = 1 / 30;
+
+/**
+ * Owns the projectiles in flight and their pool. Applies hit damage itself until
+ * CombatSystem exists and takes that over.
+ */
+export class ProjectileSystem {
+  private readonly scene: THREE.Scene;
+  private readonly enemies: readonly Enemy[];
+  private readonly events: EventBus<GameEvents>;
+  private readonly active: Projectile[] = [];
+  private readonly pool: Projectile[] = [];
+
+  constructor(scene: THREE.Scene, enemies: readonly Enemy[], events: EventBus<GameEvents>) {
+    this.scene = scene;
+    this.enemies = enemies;
+    this.events = events;
+  }
+
+  /** Fires one projectile of the equipped weapon, `angle` radians off the target. */
+  spawn(
+    stats: Readonly<PlayerStats>,
+    origin: THREE.Vector3,
+    target: THREE.Vector3,
+    angle: number,
+  ): void {
+    const projectile = this.pool.pop() ?? new Projectile();
+    projectile.reset(stats.weapon, stats, origin, target, angle);
+    this.active.push(projectile);
+    this.scene.add(projectile.mesh);
+    this.events.emit('projectile:fired', projectile);
+  }
+
+  update(dt: number): void {
+    const clampedDt = Math.min(dt, MAX_DT);
+    // Backwards, because despawning removes entries during the loop.
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const projectile = this.active[i];
+      if (!projectile) {
+        continue;
+      }
+      const step = projectile.speed * clampedDt;
+      projectile.position.addScaledVector(projectile.direction, step);
+      projectile.remainingRange -= step;
+
+      this.applyHits(projectile, step);
+      if (projectile.remainingRange <= 0) {
+        this.despawn(projectile);
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const projectile of [...this.active, ...this.pool]) {
+      projectile.dispose();
+    }
+  }
+
+  /** Damages the enemies on the last step's path until the projectile is used up. */
+  private applyHits(projectile: Projectile, step: number): void {
+    let enemy = this.findFirstHit(projectile, step);
+    while (enemy) {
+      // The projectile itself may already be past the enemy at the end of the step.
+      projectile.hitPoint
+        .copy(enemy.position)
+        .addScaledVector(projectile.direction, -enemy.radius);
+      this.events.emit('projectile:hit', projectile);
+      enemy.takeDamage(projectile.damage);
+      if (projectile.remainingPierces === 0) {
+        this.despawn(projectile);
+        return;
+      }
+      projectile.remainingPierces--;
+      projectile.hitEnemies.push(enemy);
+      enemy = this.findFirstHit(projectile, step);
+    }
+  }
+
+  /**
+   * The first enemy on the last step's path that was not hit before. Checks the
+   * whole path, because a fast projectile would skip over small enemies.
+   */
+  private findFirstHit(projectile: Projectile, step: number): Enemy | null {
+    const { position, direction, hitEnemies } = projectile;
+    let first: Enemy | null = null;
+    let firstDistance = Infinity;
+    for (const enemy of this.enemies) {
+      // Relative to the end of the step, so distances along the path are negative.
+      const dx = enemy.position.x - position.x;
+      const dz = enemy.position.z - position.z;
+      const along = Math.min(0, Math.max(-step, dx * direction.x + dz * direction.z));
+      const offsetX = dx - direction.x * along;
+      const offsetZ = dz - direction.z * along;
+      const reach = enemy.radius + projectile.radius;
+      if (
+        along < firstDistance &&
+        offsetX * offsetX + offsetZ * offsetZ < reach * reach &&
+        !hitEnemies.includes(enemy)
+      ) {
+        first = enemy;
+        firstDistance = along;
+      }
+    }
+    return first;
+  }
+
+  private despawn(projectile: Projectile): void {
+    if (!projectile.alive) {
+      return;
+    }
+    projectile.alive = false;
+    this.active.splice(this.active.indexOf(projectile), 1);
+    this.scene.remove(projectile.mesh);
+    this.pool.push(projectile);
+  }
+}

@@ -1,0 +1,7 @@
+/** Events of the menus. Unlike `GameEvents`, their bus outlives the runs. */
+export type UiEvents = {
+  'ui:click': undefined;
+  'ui:purchase': undefined;
+  /** The mute setting was changed, possibly by the keyboard shortcut. */
+  'ui:mutechanged': undefined;
+};

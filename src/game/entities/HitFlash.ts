@@ -1,0 +1,56 @@
+import * as THREE from 'three';
+
+/** Briefly shows a whole entity in a single glowing color. */
+export class HitFlash {
+  private readonly materials: readonly THREE.MeshStandardMaterial[];
+  /** The colors to return to, in the order of the materials. */
+  private readonly originals: readonly { color: THREE.Color; emissive: THREE.Color }[];
+  private readonly color: THREE.Color;
+  private readonly duration: number;
+  private timeLeft = 0;
+
+  /** `duration` is in seconds. */
+  constructor(
+    materials: readonly THREE.MeshStandardMaterial[],
+    color: number,
+    duration: number,
+  ) {
+    this.materials = materials;
+    this.originals = materials.map((material) => ({
+      color: material.color.clone(),
+      emissive: material.emissive.clone(),
+    }));
+    this.color = new THREE.Color(color);
+    this.duration = duration;
+  }
+
+  start(): void {
+    this.timeLeft = this.duration;
+    for (const material of this.materials) {
+      // Both, because a glow alone would hardly show on a material of a similar color.
+      material.color.copy(this.color);
+      material.emissive.copy(this.color);
+    }
+  }
+
+  stop(): void {
+    this.timeLeft = 0;
+    this.materials.forEach((material, index) => {
+      const original = this.originals[index];
+      if (original) {
+        material.color.copy(original.color);
+        material.emissive.copy(original.emissive);
+      }
+    });
+  }
+
+  update(dt: number): void {
+    if (this.timeLeft <= 0) {
+      return;
+    }
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      this.stop();
+    }
+  }
+}

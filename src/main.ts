@@ -1,0 +1,212 @@
+import { AssetLoader } from './game/core/AssetLoader';
+import { AudioManager } from './game/core/AudioManager';
+import { FollowCamera } from './game/core/Camera';
+import { CameraSettings } from './game/core/CameraSettings';
+import { EventBus } from './game/core/EventBus';
+import { Game } from './game/core/Game';
+import { Input } from './game/core/Input';
+import { MetaProgress } from './game/core/MetaProgress';
+import { PlayerStats } from './game/core/PlayerStats';
+import { CHARACTERS } from './game/data/characters';
+import type { CharacterDefinition } from './game/data/characters';
+import { META_UPGRADES, metaUpgradeCost } from './game/data/metaUpgrades';
+import { Arena } from './game/entities/Arena';
+import type { GameEvents } from './game/entities/GameEvents';
+import { Player } from './game/entities/Player';
+import { CollisionSystem } from './game/systems/CollisionSystem';
+import { EnemyAISystem } from './game/systems/EnemyAISystem';
+import { MovementSystem } from './game/systems/MovementSystem';
+import { ParticleSystem } from './game/systems/ParticleSystem';
+import { PickupSystem } from './game/systems/PickupSystem';
+import { ProjectileSystem } from './game/systems/ProjectileSystem';
+import { SpawnSystem } from './game/systems/SpawnSystem';
+import { StatsSystem } from './game/systems/StatsSystem';
+import { WeaponSystem } from './game/systems/WeaponSystem';
+import { CharacterSelect } from './game/ui/CharacterSelect';
+import { DamageNumbers } from './game/ui/DamageNumbers';
+import { FpsCounter } from './game/ui/FpsCounter';
+import { GameOverScreen } from './game/ui/GameOverScreen';
+import { Hud } from './game/ui/Hud';
+import { LoadingScreen } from './game/ui/LoadingScreen';
+import { MetaShopScreen } from './game/ui/MetaShopScreen';
+import { SettingsPanel } from './game/ui/SettingsPanel';
+import type { UiEvents } from './game/ui/UiEvents';
+import { UpgradeScreen } from './game/ui/UpgradeScreen';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#game');
+if (!canvas) {
+  throw new Error('Canvas element "#game" not found');
+}
+
+// Shared by every run, unlike everything created in `startRun`.
+const game = new Game(canvas);
+const meta = new MetaProgress();
+const audio = new AudioManager();
+const cameraSettings = new CameraSettings();
+const assets = new AssetLoader();
+const uiEvents = new EventBus<UiEvents>();
+uiEvents.on('ui:click', () => audio.play('ui_click'));
+uiEvents.on('ui:purchase', () => audio.play('ui_purchase'));
+
+const toggleMute = (): void => {
+  audio.toggleMute();
+  uiEvents.emit('ui:mutechanged', undefined);
+};
+// Not part of `Input`, which only exists during a run: muting also works in the menus.
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    toggleMute();
+  }
+});
+
+// The browser stops the frames of a hidden tab, but not its audio.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    game.pause('tab');
+    audio.pause();
+  } else {
+    game.resume('tab');
+    audio.resume();
+  }
+});
+
+const connectRunSounds = (events: EventBus<GameEvents>): void => {
+  events.on('projectile:fired', () => audio.play('shoot'));
+  events.on('damage:dealt', ({ target, isBoss }) => {
+    // The player's own hits are covered by `player:damaged`.
+    if (target === 'enemy') {
+      audio.play(isBoss ? 'boss_hit' : 'hit');
+    }
+  });
+  events.on('enemy:died', ({ isBoss }) => audio.play(isBoss ? 'boss_death' : 'enemy_death'));
+  events.on('player:damaged', () => audio.play('player_hit'));
+  events.on('player:died', () => {
+    audio.stopMusic();
+    audio.play('player_death');
+    audio.play('gameover');
+  });
+  events.on('player:levelup', () => audio.play('levelup'));
+  events.on('boss:spawned', () => audio.play('boss_spawn'));
+  events.on('pickup:collected', () => audio.play('pickup'));
+};
+
+const showMetaShop = (): void => {
+  new MetaShopScreen(
+    META_UPGRADES,
+    meta,
+    (upgrade) => {
+      const cost = metaUpgradeCost(upgrade, meta.getUpgradeLevel(upgrade.id));
+      if (meta.purchaseUpgrade(upgrade.id, cost)) {
+        uiEvents.emit('ui:purchase', undefined);
+      }
+    },
+    () => {
+      uiEvents.emit('ui:click', undefined);
+      new CharacterSelect(CHARACTERS, (character) => {
+        uiEvents.emit('ui:click', undefined);
+        startRun(character);
+      });
+    },
+    () => {
+      uiEvents.emit('ui:click', undefined);
+      new SettingsPanel(audio, cameraSettings, uiEvents, toggleMute);
+    },
+  );
+};
+
+const startRun = (character: CharacterDefinition): void => {
+  const stats = new PlayerStats(character);
+  for (const upgrade of META_UPGRADES) {
+    upgrade.apply(stats, meta.getUpgradeLevel(upgrade.id));
+  }
+
+  const events = new EventBus<GameEvents>();
+  connectRunSounds(events);
+  const input = new Input(canvas);
+  const arena = new Arena();
+  const player = new Player(events, stats, character.color, assets);
+  game.scene.add(arena.root, player.mesh);
+
+  const followCamera = new FollowCamera(game.scene, player.mesh, {
+    input,
+    zoomSensitivity: cameraSettings.sensitivity,
+  });
+  game.setCamera(followCamera.camera);
+  events.on('camera:shake', ({ intensity, duration }) => followCamera.shake(intensity, duration));
+
+  const statsSystem = new StatsSystem(events, stats, meta);
+  const spawnSystem = new SpawnSystem(game.scene, player, events, assets);
+  const projectileSystem = new ProjectileSystem(game.scene, spawnSystem.enemies, events);
+  const particleSystem = new ParticleSystem(game.scene, events);
+
+  // Created before the other UI, so that the numbers stay below the HUD and the screens.
+  const damageNumbers = new DamageNumbers(events, followCamera.camera);
+
+  // Driven by events, so they are not updaters.
+  const hud = new Hud(events, player, player, statsSystem);
+  const upgradeScreen = new UpgradeScreen(
+    events,
+    game,
+    (upgrade) => player.canTakeUpgrade(upgrade),
+    (upgrade) => {
+      uiEvents.emit('ui:click', undefined);
+      player.applyUpgrade(upgrade);
+    },
+  );
+  const fpsCounter = new FpsCounter();
+
+  const gameOverScreen = new GameOverScreen(() => {
+    uiEvents.emit('ui:click', undefined);
+    game.reset();
+    for (const disposable of [
+      input,
+      followCamera,
+      arena,
+      player,
+      spawnSystem,
+      projectileSystem,
+      particleSystem,
+      damageNumbers,
+      hud,
+      upgradeScreen,
+      fpsCounter,
+      gameOverScreen,
+    ]) {
+      disposable.dispose();
+    }
+    showMetaShop();
+  });
+  events.on('player:died', () => {
+    game.pause();
+    gameOverScreen.show(statsSystem);
+  });
+
+  // Order matters: the hit flashes advance (the player's on its own, the enemies' in
+  // SpawnSystem) before projectiles and collisions can start new ones, so every flash
+  // is rendered at least once. ParticleSystem comes after both to show new bursts in
+  // the same frame. The camera follows the position movement has just produced, and the
+  // damage numbers are projected with the camera's new position. Input is event-driven and polled by
+  // MovementSystem and the camera, so it needs no updater.
+  game.addUpdater(player);
+  game.addUpdater(statsSystem);
+  game.addUpdater(spawnSystem);
+  game.addUpdater(new EnemyAISystem(spawnSystem.enemies, player));
+  game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem));
+  game.addUpdater(projectileSystem);
+  game.addUpdater(new CollisionSystem(spawnSystem, player, events));
+  game.addUpdater(particleSystem);
+  game.addUpdater(new PickupSystem(game.scene, player, events));
+  game.addUpdater(new MovementSystem(player, input));
+  game.addUpdater(followCamera);
+  game.addUpdater(damageNumbers);
+  game.addUpdater(fpsCounter);
+
+  game.start();
+  audio.playMusic();
+};
+
+const loadingScreen = new LoadingScreen();
+void Promise.all([audio.preload(), assets.preload()]).then(() => {
+  loadingScreen.dispose();
+  showMetaShop();
+});

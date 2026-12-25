@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+import type { EventBus } from '../core/EventBus';
+import {
+  DAMAGE_NUMBER_JITTER,
+  DAMAGE_NUMBER_LIFETIME,
+  MAX_DAMAGE_NUMBERS,
+} from '../data/effects';
+import type { DamageDealt, GameEvents } from '../entities/GameEvents';
+
+const ENEMY_DAMAGE_COLOR = '#fff';
+const CRIT_DAMAGE_COLOR = '#fc3';
+const PLAYER_DAMAGE_COLOR = '#f33';
+const FONT_SIZE = '20px';
+const CRIT_FONT_SIZE = '30px';
+
+// Identical animations: switching between them restarts a reused element without
+// forcing a reflow.
+const ANIMATIONS = ['damage-number-a', 'damage-number-b'] as const;
+const KEYFRAMES =
+  '{from{transform:translate(-50%,-50%);opacity:1}' +
+  '50%{opacity:1}' +
+  'to{transform:translate(-50%,-50%) translateY(-48px);opacity:0}}';
+
+type DamageNumber = {
+  /** Follows the hit's position on screen. */
+  readonly anchor: HTMLDivElement;
+  /** Floats up from the anchor, so the animation and the tracking do not clash. */
+  readonly label: HTMLDivElement;
+  readonly position: THREE.Vector3;
+  animationIndex: 0 | 1;
+  visible: boolean;
+};
+
+/** Numbers floating up from every hit, drawn from a fixed pool of DOM elements. */
+export class DamageNumbers {
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly element: HTMLDivElement;
+  private readonly numbers: readonly DamageNumber[];
+  private readonly projected = new THREE.Vector3();
+  private nextIndex = 0;
+  // Cached, because reading the size between DOM writes can force a layout per hit.
+  private width = window.innerWidth;
+  private height = window.innerHeight;
+
+  constructor(events: EventBus<GameEvents>, camera: THREE.PerspectiveCamera) {
+    this.camera = camera;
+    this.element = document.createElement('div');
+    this.element.style.cssText =
+      'position:absolute;inset:0;overflow:hidden;contain:strict;pointer-events:none;';
+
+    const style = document.createElement('style');
+    style.textContent = ANIMATIONS.map((name) => `@keyframes ${name}${KEYFRAMES}`).join('');
+    this.element.append(style);
+
+    this.numbers = Array.from({ length: MAX_DAMAGE_NUMBERS }, createDamageNumber);
+    this.element.append(...this.numbers.map(({ anchor }) => anchor));
+    document.body.append(this.element);
+
+    events.on('damage:dealt', this.show);
+  }
+
+  /** Keeps the numbers at their place in the world while the camera moves. */
+  update(): void {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    // The camera has just moved, but its matrices are only refreshed on render.
+    this.camera.updateMatrixWorld();
+    for (const number of this.numbers) {
+      if (number.visible) {
+        this.place(number);
+      }
+    }
+  }
+
+  dispose(): void {
+    this.element.remove();
+  }
+
+  private readonly show = ({ position, amount, target, isCrit = false }: DamageDealt): void => {
+    // All numbers live equally long, so the next one is always the oldest: when the
+    // pool is exhausted, it is cut short in favor of the new hit.
+    const number = this.numbers[this.nextIndex];
+    if (!number) {
+      return;
+    }
+    this.nextIndex = (this.nextIndex + 1) % this.numbers.length;
+
+    number.position.copy(position);
+    // Keeps simultaneous hits on one target, such as shotgun pellets, readable.
+    number.position.x += THREE.MathUtils.randFloatSpread(2 * DAMAGE_NUMBER_JITTER);
+    number.position.z += THREE.MathUtils.randFloatSpread(2 * DAMAGE_NUMBER_JITTER);
+
+    const { anchor, label } = number;
+    // Upgrades produce fractional damage.
+    label.textContent = `${Math.round(amount * 10) / 10}`;
+    label.style.color =
+      target === 'player' ? PLAYER_DAMAGE_COLOR : isCrit ? CRIT_DAMAGE_COLOR : ENEMY_DAMAGE_COLOR;
+    label.style.fontSize = isCrit ? CRIT_FONT_SIZE : FONT_SIZE;
+    number.animationIndex = number.animationIndex === 0 ? 1 : 0;
+    label.style.animationName = ANIMATIONS[number.animationIndex];
+    anchor.style.display = 'block';
+    number.visible = true;
+    // Not left to `update`, which no longer runs after the hit that ends the run.
+    this.place(number);
+  };
+
+  private place({ position, anchor }: DamageNumber): void {
+    this.projected.copy(position).project(this.camera);
+    const x = (this.projected.x + 1) * 0.5 * this.width;
+    const y = (1 - this.projected.y) * 0.5 * this.height;
+    anchor.style.transform = `translate(${x}px,${y}px)`;
+  }
+}
+
+function createDamageNumber(): DamageNumber {
+  const anchor = document.createElement('div');
+  anchor.style.cssText = 'position:absolute;top:0;left:0;display:none;will-change:transform;';
+
+  const label = document.createElement('div');
+  label.style.cssText =
+    'position:absolute;white-space:nowrap;font:bold 20px monospace;' +
+    'text-shadow:0 0 3px #000,0 1px 2px #000;' +
+    `animation:${DAMAGE_NUMBER_LIFETIME}s ease-out forwards;`;
+  anchor.append(label);
+
+  const number: DamageNumber = {
+    anchor,
+    label,
+    position: new THREE.Vector3(),
+    animationIndex: 0,
+    visible: false,
+  };
+  label.addEventListener('animationend', () => {
+    anchor.style.display = 'none';
+    number.visible = false;
+  });
+  return number;
+}

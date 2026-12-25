@@ -1,0 +1,68 @@
+/** Purely visual: every projectile hits with `PROJECTILE_RADIUS`. */
+export type ProjectileShape = 'ball' | 'arrow' | 'beam';
+
+export type WeaponDefinition = {
+  readonly id: string;
+  readonly name: string;
+  /** Damage, fire rate and range fall back to the character's, see `characters.ts`. */
+  readonly damage?: number; // Per projectile.
+  readonly fireRate?: number; // Shots per second.
+  readonly range?: number; // Units.
+  readonly projectileSpeed: number; // Units per second.
+  readonly color: number;
+  readonly projectileShape: ProjectileShape;
+  /** Projectiles per shot. Defaults to 1. */
+  readonly pellets?: number;
+  /** Angle in radians between the outermost pellets. */
+  readonly spread?: number;
+  /** Enemies a projectile passes through; it stops at the next one. Defaults to 0. */
+  readonly piercing?: number;
+};
+
+export const PROJECTILE_RADIUS = 0.15;
+export const ARROW_LENGTH = 0.45;
+export const BEAM_LENGTH = 1.4;
+export const BEAM_RADIUS = 0.05;
+
+export const PISTOL: WeaponDefinition = {
+  id: 'pistol',
+  name: 'Pistol',
+  projectileSpeed: 15,
+  color: 0xffff00,
+  projectileShape: 'ball',
+};
+
+export const SHOTGUN: WeaponDefinition = {
+  id: 'shotgun',
+  name: 'Shotgun',
+  damage: 5,
+  fireRate: 1.5,
+  range: 5,
+  projectileSpeed: 12,
+  color: 0xff6600,
+  projectileShape: 'arrow',
+  pellets: 6,
+  spread: 0.35,
+};
+
+export const LASER: WeaponDefinition = {
+  id: 'laser',
+  name: 'Laser',
+  damage: 1.5,
+  fireRate: 8,
+  range: 9,
+  projectileSpeed: 30,
+  color: 0x00ffff,
+  projectileShape: 'beam',
+  piercing: 2,
+};
+
+const WEAPONS: readonly WeaponDefinition[] = [PISTOL, SHOTGUN, LASER];
+
+export function weaponById(id: string): WeaponDefinition {
+  const weapon = WEAPONS.find((candidate) => candidate.id === id);
+  if (!weapon) {
+    throw new Error(`Unknown weapon "${id}"`);
+  }
+  return weapon;
+}
