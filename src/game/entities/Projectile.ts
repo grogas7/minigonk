@@ -44,6 +44,8 @@ export class Projectile {
     transparent: true,
     opacity: PROJECTILE_HALO_OPACITY,
     blending: THREE.AdditiveBlending,
+    // Additive, so fog would make distant halos brighter instead of fainter.
+    fog: false,
     // Overlapping halos must not cut into each other.
     depthWrite: false,
   });

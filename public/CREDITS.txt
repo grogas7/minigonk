@@ -32,7 +32,8 @@ Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-
 
 3D MODELS
 
-All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified.
+All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified. The
+colors of the props are changed when the game loads them.
 
 Quaternius (https://quaternius.com), downloaded from Poly Pizza
   monsters/slime      Green Blob         https://poly.pizza/m/y4kJh8EeYS
@@ -44,3 +45,20 @@ The monsters are part of Ultimate Monsters (https://quaternius.com/packs/ultimat
 
 Blaster Kit 2.1, Kenney (https://opengameart.org/content/blaster-kit)
   blaster/blaster     blaster-b
+
+Nature Kit 2.1, Kenney (https://opengameart.org/content/nature-kit)
+  props/rock          stone_largeA
+  props/tree          tree_oak
+  props/pine          tree_pineRoundA
+  props/pillar        statue_column
+  props/bush          plant_bushDetailed
+
+
+TEXTURES
+
+All textures are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) from ambientCG. Only
+the color maps are used, scaled down to 512 x 512.
+
+  grass         Grass001           https://ambientcg.com/view?id=Grass001
+  sand          Ground054          https://ambientcg.com/view?id=Ground054
+  stone         PavingStones138    https://ambientcg.com/view?id=PavingStones138

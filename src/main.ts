@@ -14,6 +14,7 @@ import { META_UPGRADES, metaUpgradeCost } from './game/data/metaUpgrades';
 import { Arena } from './game/entities/Arena';
 import type { GameEvents } from './game/entities/GameEvents';
 import { Player } from './game/entities/Player';
+import { BoundarySystem } from './game/systems/BoundarySystem';
 import { CollisionSystem } from './game/systems/CollisionSystem';
 import { EnemyAISystem } from './game/systems/EnemyAISystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
@@ -128,9 +129,9 @@ const startRun = (character: CharacterDefinition): void => {
   const events = new EventBus<GameEvents>();
   connectRunSounds(events);
   const input = new Input(canvas);
-  const arena = new Arena();
+  const arena = new Arena(game.scene, assets);
   const player = new Player(events, stats, character.color, assets);
-  game.scene.add(arena.root, player.mesh);
+  game.scene.add(player.mesh);
 
   const orbitCamera = new OrbitCamera(game.scene, player.mesh, {
     input,
@@ -216,10 +217,10 @@ const startRun = (character: CharacterDefinition): void => {
   // Order matters: the hit flashes advance (the player's on its own, the enemies' in
   // SpawnSystem) before projectiles and collisions can start new ones, so every flash
   // is rendered at least once. ParticleSystem comes after both to show new bursts in
-  // the same frame. The camera follows the position movement has just produced, and the
-  // damage numbers are projected with the camera's new position. EnemyRenderSystem needs it
-  // too, and the final state of the enemies. Input is event-driven
-  // and polled by MovementSystem and the camera, so it needs no updater.
+  // the same frame. BoundarySystem corrects the positions once everyone has moved. The
+  // camera follows the player's final position, and the damage numbers are projected with the
+  // camera's new position. EnemyRenderSystem needs it too, and the final state of the enemies.
+  // Input is event-driven and polled by MovementSystem and the camera, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
   game.addUpdater(spawnSystem);
@@ -230,6 +231,7 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events));
   game.addUpdater(new MovementSystem(player, input, orbitCamera));
+  game.addUpdater(new BoundarySystem(player, spawnSystem.enemies, arena.obstacles));
   game.addUpdater(orbitCamera);
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);

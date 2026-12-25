@@ -1,4 +1,5 @@
 import type { EventBus } from '../core/EventBus';
+import { ARENA_SIZE } from '../data/arena';
 import type { EnemyDefinition } from '../data/enemies';
 import {
   BOSS_INTERVAL,
@@ -102,10 +103,20 @@ export class SpawnSystem {
     enemy.reset(definition, xpBonus, hpMultiplier);
 
     const angle = Math.random() * Math.PI * 2;
-    enemy.position.x = this.player.position.x + Math.cos(angle) * SPAWN_DISTANCE;
-    enemy.position.z = this.player.position.z + Math.sin(angle) * SPAWN_DISTANCE;
+    const limit = ARENA_SIZE / 2 - enemy.radius;
+    enemy.position.x = offsetInside(this.player.position.x, Math.cos(angle), limit);
+    enemy.position.z = offsetInside(this.player.position.z, Math.sin(angle), limit);
 
     this.active.push(enemy);
     return enemy;
   }
+}
+
+/**
+ * One coordinate of a spawn position. Mirrored if it would be behind a wall: moving it to the
+ * wall instead could put the enemy right next to a player who stands there.
+ */
+function offsetInside(center: number, direction: number, limit: number): number {
+  const position = center + direction * SPAWN_DISTANCE;
+  return Math.abs(position) <= limit ? position : center - direction * SPAWN_DISTANCE;
 }

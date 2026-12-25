@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { GROUNDS } from '../data/arena';
+import type { GroundId } from '../data/arena';
 import { MODEL_LOAD_TIMEOUT, MODELS } from '../data/models';
 import type { ModelDefinition, ModelId } from '../data/models';
 import { bakePose } from './bakePose';
 
 /** Animations reach beyond the bind pose that the culling bounds are computed from. */
 const BOUNDS_MARGIN = 1.5;
+/** Keeps the ground sharp at flat angles. The GPU lowers it to what it supports. */
+const GROUND_ANISOTROPY = 8;
 
 type Model = {
   readonly template: THREE.Object3D;
@@ -17,19 +21,25 @@ type Model = {
 };
 
 /**
- * Loads the 3D models once per page. The game is playable without them, so a model that is
- * missing is reported as `null` and the entities fall back to primitive shapes.
+ * Loads the 3D models and ground textures once per page. The game is playable without them, so
+ * a missing one is reported as `null` and the entities fall back to primitive shapes and
+ * plain colors.
  */
 export class AssetLoader {
-  /** Whether `preload` has finished, even if some models are missing. */
+  /** Whether `preload` has finished, even if some files are missing. */
   ready = false;
 
   private readonly loader = new GLTFLoader();
+  private readonly textureLoader = new THREE.TextureLoader();
   private readonly models = new Map<ModelId, Model>();
+  private readonly groundTextures = new Map<GroundId, THREE.Texture>();
 
-  /** Never rejects: models that fail to load are left out. */
+  /** Never rejects: files that fail to load are left out. */
   async preload(): Promise<void> {
-    await Promise.all(Object.keys(MODELS).filter(isModelId).map((id) => this.load(id)));
+    await Promise.all([
+      ...Object.keys(MODELS).filter(isModelId).map((id) => this.load(id)),
+      ...Object.keys(GROUNDS).filter(isGroundId).map((id) => this.loadGround(id)),
+    ]);
     this.ready = true;
   }
 
@@ -75,6 +85,27 @@ export class AssetLoader {
       }
     });
     return roughness ?? 1;
+  }
+
+  /** Repeats in both directions. Shared, so callers must not change or dispose it. */
+  getGroundTexture(id: GroundId): THREE.Texture | null {
+    return this.groundTextures.get(id) ?? null;
+  }
+
+  private async loadGround(id: GroundId): Promise<void> {
+    try {
+      const texture = await withTimeout(
+        this.textureLoader.loadAsync(`${import.meta.env.BASE_URL}${GROUNDS[id].file}`),
+        MODEL_LOAD_TIMEOUT * 1000,
+      );
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = GROUND_ANISOTROPY;
+      this.groundTextures.set(id, texture);
+    } catch (error) {
+      console.warn(`Could not load the ground texture "${id}"`, error);
+    }
   }
 
   private async load(id: ModelId): Promise<void> {
@@ -136,6 +167,10 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
   for (const material of materials) {
     // Metal shows its surroundings, and turns dark in a scene without an environment map.
     material.metalness = 0;
+    const color = definition.colors?.[material.name];
+    if (color !== undefined) {
+      material.color.set(color);
+    }
     material.color.multiplyScalar(definition.brightness ?? 1);
   }
   return template;
@@ -216,4 +251,8 @@ function withTimeout<T>(promise: Promise<T>, milliseconds: number): Promise<T> {
 
 function isModelId(id: string): id is ModelId {
   return id in MODELS;
+}
+
+function isGroundId(id: string): id is GroundId {
+  return id in GROUNDS;
 }

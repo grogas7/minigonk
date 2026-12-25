@@ -1,4 +1,15 @@
-export type ModelId = 'slime' | 'runner' | 'tank' | 'boss' | 'player' | 'blaster';
+export type ModelId =
+  | 'slime'
+  | 'runner'
+  | 'tank'
+  | 'boss'
+  | 'player'
+  | 'blaster'
+  | 'rock'
+  | 'tree'
+  | 'pine'
+  | 'pillar'
+  | 'bush';
 
 export type ModelDefinition = {
   readonly file: string; // Relative to `public/`.
@@ -18,6 +29,8 @@ export type ModelDefinition = {
   readonly mergeParts?: boolean;
   /** Factor on the colors, for models too dark to stand out in the arena. Defaults to 1. */
   readonly brightness?: number;
+  /** Replaces the colors of materials, by the names they have in the file. */
+  readonly colors?: Readonly<Record<string, number>>;
   /** Parts of the file that are not wanted in the game. */
   readonly hiddenNodes?: readonly string[];
 };
@@ -90,6 +103,37 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     ],
   },
   blaster: { file: 'models/blaster/blaster.glb', fitAxis: 'z', size: 0.7 },
+  // The props come in bright turquoise, which would not fit the dark arena.
+  rock: {
+    file: 'models/props/rock.glb',
+    fitAxis: 'y',
+    size: 0.8,
+    colors: { stone: 0x6b7078 },
+  },
+  tree: {
+    file: 'models/props/tree.glb',
+    fitAxis: 'y',
+    size: 4.5,
+    colors: { leafsGreen: 0x3f6b35, woodBark: 0x5a4030 },
+  },
+  pine: {
+    file: 'models/props/pine.glb',
+    fitAxis: 'y',
+    size: 5,
+    colors: { leafsDark: 0x2c5040, woodBarkDark: 0x4a3528 },
+  },
+  pillar: {
+    file: 'models/props/pillar.glb',
+    fitAxis: 'y',
+    size: 3,
+    colors: { stone: 0x8a8f98, stoneDark: 0x5f646e, _defaultMat: 0x8a8f98 },
+  },
+  bush: {
+    file: 'models/props/bush.glb',
+    fitAxis: 'y',
+    size: 0.8,
+    colors: { grass: 0x47703a },
+  },
 };
 
 /** Material of the player model that takes the character's color. */

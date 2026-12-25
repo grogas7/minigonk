@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 const MAX_PIXEL_RATIO = 2;
-const BACKGROUND_COLOR = 0x1a1a2e;
 
 export type Updater = { update(dt: number): void };
 
@@ -25,7 +24,6 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.scene.background = new THREE.Color(BACKGROUND_COLOR);
   }
 
   setCamera(camera: THREE.PerspectiveCamera): void {

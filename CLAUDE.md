@@ -37,7 +37,7 @@ Responsibilities of the `src/game/` folders:
 | `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
 | `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
-| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, audio and camera settings | Contain logic or import Three.js |
+| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, arena, audio and camera settings | Contain logic or import Three.js |
 
 `data` imports from no other game folder. `core` must not depend on specific systems or
 UI screens, nor on entities; `main.ts` wires them together.
@@ -52,6 +52,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
+| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; enemies walk around props, projectiles ignore them) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
@@ -89,6 +90,20 @@ One file per system in `src/game/systems/`. Update the status as they land.
   0 in a model would stay dark.
 - Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`.
 - Record the source and license of every model in `public/CREDITS.txt`; CC0 only so far.
+
+## Arena
+
+- `entities/Arena` builds the ground, walls, sky, fog and lights and owns `scene.background` and
+  `scene.fog` during a run; `entities/ArenaProps` places the props and exposes their `obstacles`.
+- Sizes, colors, fog and props are in `data/arena.ts`. `ARENA_GROUND` picks one of `GROUNDS`
+  (`grass`, `sand`, `stone`), whose textures are in `public/textures/`.
+- To add a prop, add its model to `data/models.ts` and an entry to `PROPS`. Props are placed
+  randomly but from `PROP_SEED`, so the arena is always the same. Keep `PROP_GAP` wider than a
+  boss, or bosses cannot pass.
+- The fog ends in `HORIZON_COLOR`, which the sky has at the horizon, so the ground has no visible
+  edge. `FOG_FAR` must stay below the camera's far plane. Additive materials need `fog: false`.
+- The walls have no outer faces on purpose: the camera often is outside the arena and must see
+  the player through them.
 
 ## Audio
 
