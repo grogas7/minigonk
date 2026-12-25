@@ -1,3 +1,4 @@
+import type { IconId } from './icons';
 import type { StatId, UpgradableStats } from './upgrades';
 
 export type TomeId =
@@ -18,9 +19,9 @@ export type TomeDefinition = {
   readonly id: TomeId;
   readonly name: string;
   readonly description: string;
-  readonly icon: string;
+  readonly icon: IconId;
   readonly maxLevel: number;
-  /** Compared on the card, before and after. */
+  /** Compared in the offer, before and after. */
   readonly shownStats: readonly StatId[];
   /** Not offered with a weapon that fires none. */
   readonly needsProjectiles?: boolean;
@@ -33,7 +34,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'damage',
     name: 'Hasar Kitabı',
     description: 'Silahın %10 daha fazla hasar verir.',
-    icon: '⚔️',
+    icon: 'tome-damage',
     maxLevel: 5,
     shownStats: ['damage'],
     apply: (stats) => {
@@ -45,7 +46,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'fire-rate',
     name: 'Hız Kitabı',
     description: 'Silahın %10 daha sık vurur.',
-    icon: '⚡',
+    icon: 'tome-fire-rate',
     maxLevel: 5,
     shownStats: ['fireRate'],
     apply: (stats) => {
@@ -57,7 +58,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'crit',
     name: 'Keskinlik Kitabı',
     description: '+%8 ihtimalle 2 kat hasar vurursun.',
-    icon: '🗡️',
+    icon: 'tome-crit',
     maxLevel: 5,
     shownStats: ['critChance'],
     apply: (stats) => {
@@ -69,7 +70,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'area',
     name: 'Büyüklük Kitabı',
     description: 'Mermilerin, patlamaların ve auran %15 büyür.',
-    icon: '💥',
+    icon: 'tome-area',
     maxLevel: 5,
     shownStats: ['areaSize'],
     apply: (stats) => {
@@ -80,8 +81,8 @@ export const TOMES: readonly TomeDefinition[] = [
     kind: 'tome',
     id: 'quantity',
     name: 'Çokluk Kitabı',
-    description: 'Her atışta 1 mermi, saçma veya bıçak daha fırlatırsın.',
-    icon: '🔱',
+    description: 'Her atışta 1 mermi, saçma, bıçak veya muz daha fırlatırsın.',
+    icon: 'tome-quantity',
     maxLevel: 5,
     shownStats: ['projectileCount'],
     needsProjectiles: true,
@@ -94,7 +95,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'health',
     name: 'Can Kitabı',
     description: 'Maksimum canın 25 artar ve 25 can yenilersin.',
-    icon: '❤️',
+    icon: 'tome-health',
     maxLevel: 5,
     shownStats: ['maxHp'],
     apply: (stats) => {
@@ -107,7 +108,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'armor',
     name: 'Zırh Kitabı',
     description: 'Aldığın hasar %5 azalır.',
-    icon: '🛡️',
+    icon: 'tome-armor',
     maxLevel: 5,
     shownStats: ['damageReduction'],
     apply: (stats) => {
@@ -119,7 +120,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'range',
     name: 'Menzil Kitabı',
     description: 'Silahın %10 daha uzağa erişir, XP %10 daha uzaktan gelir.',
-    icon: '🔭',
+    icon: 'tome-range',
     maxLevel: 5,
     shownStats: ['range', 'magnetRange'],
     apply: (stats) => {
@@ -131,7 +132,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'luck',
     name: 'Şans Kitabı',
     description: 'Elitler +%15 ihtimalle sandık düşürür, nadir eşyalar %15 sıklaşır.',
-    icon: '🍀',
+    icon: 'tome-luck',
     maxLevel: 5,
     shownStats: ['luck'],
     apply: (stats) => {
@@ -143,7 +144,7 @@ export const TOMES: readonly TomeDefinition[] = [
     id: 'vampire',
     name: 'Vampir Kitabı',
     description: 'Düşmanlardan aldığın canın %2’si sana geçer.',
-    icon: '🦇',
+    icon: 'tome-vampire',
     maxLevel: 5,
     shownStats: ['lifesteal'],
     apply: (stats) => {

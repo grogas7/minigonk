@@ -204,6 +204,14 @@ export const LASER_IMPACT: ImpactEffect = {
   shockwave: { radius: 0.75, duration: 0.16, glow: 1.4 },
 };
 
+/** Bits of banana. */
+export const BANANARANG_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 3, maxCount: 4, size: 0.16, speed: 5, lifetime: 0.4, gravity: 18, glow: 1.2 },
+    { minCount: 1, maxCount: 2, size: 0.12, speed: 4, lifetime: 0.4, gravity: 18, color: 0xfff3c4 },
+  ],
+};
+
 /** Drops of plasma that float upward out of a ball of light. */
 export const PLASMA_IMPACT: ImpactEffect = {
   bursts: [

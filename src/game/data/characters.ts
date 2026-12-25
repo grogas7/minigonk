@@ -1,3 +1,4 @@
+import type { IconId } from './icons';
 import type { ModelId } from './models';
 import { AURA, FIRESTAFF, SHURIKEN } from './weapons';
 import type { WeaponDefinition } from './weapons';
@@ -11,7 +12,7 @@ export type CharacterStats = {
 export type CharacterDefinition = {
   readonly id: string;
   readonly name: string;
-  readonly icon: string;
+  readonly icon: IconId;
   readonly description: string;
   readonly model: ModelId;
   /** Of the card in the selection, and of the primitive shape shown when the model is missing. */
@@ -24,7 +25,7 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
   {
     id: 'warrior',
     name: 'Savaşçı',
-    icon: '⚔️',
+    icon: 'knight',
     description:
       'Aurası etrafındaki herkese durmadan vurur. Dayanıklıdır, ama yavaştır ve ' +
       'düşmana yaklaşması gerekir.',
@@ -36,7 +37,7 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
   {
     id: 'marksman',
     name: 'Nişancı',
-    icon: '🧙',
+    icon: 'wizard',
     description:
       'Çarptığı yerde patlayan ateş topları atar. Kalabalığı uzaktan devirir, ama fazla ' +
       'darbe kaldıramaz.',
@@ -48,7 +49,7 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
   {
     id: 'runner',
     name: 'Hızlı',
-    icon: '🥷',
+    icon: 'rogue',
     description:
       '2 düşmanı delip geçen bıçaklar yağdırır. Hızlı koşar, ama her bıçağı zayıftır.',
     model: 'rogue',

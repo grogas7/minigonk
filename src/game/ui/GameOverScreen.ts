@@ -1,5 +1,8 @@
+import type { IconId } from '../data/icons';
 import type { GameStats } from '../entities/GameEvents';
 import { createButton, createElement } from './createElement';
+import { createIcon } from './createIcon';
+import { createWindow } from './createWindow';
 import { formatTime } from './formatTime';
 import './menus.css';
 
@@ -11,9 +14,11 @@ export class GameOverScreen {
     this.element = createElement(
       'div',
       'screen screen--overlay game-over',
-      createElement('h1', 'title game-over__title', 'Game Over'),
-      this.results,
-      createButton('button button--primary game-over__restart', onRestart, 'Tekrar Oyna'),
+      createWindow('window--game-over', {
+        title: 'GAME OVER',
+        body: [this.results],
+        footer: [createButton('button button--green', onRestart, 'TEKRAR OYNA')],
+      }),
     );
     this.element.hidden = true;
     document.body.append(this.element);
@@ -22,13 +27,13 @@ export class GameOverScreen {
   show({ survivalTime, kills, level, coins }: GameStats): void {
     this.results.replaceChildren(
       ...[
-        createResult('⏱️', formatTime(survivalTime), 'Hayatta kalma süresi'),
-        createResult('💀', `${kills}`, 'Öldürülen düşman'),
-        createResult('⭐', `${level}`, 'Ulaşılan seviye'),
-        createResult('🪙', `${coins}`, 'Kazanılan altın'),
-      ].map((card, index) => {
-        card.style.setProperty('--index', `${index}`);
-        return card;
+        createResult('clock', 'Hayatta kalma süresi', formatTime(survivalTime)),
+        createResult('skull', 'Öldürülen düşman', `${kills}`),
+        createResult('star', 'Ulaşılan seviye', `${level}`),
+        createResult('coin', 'Kazanılan altın', `${coins}`),
+      ].map((result, index) => {
+        result.style.setProperty('--index', `${index}`);
+        return result;
       }),
     );
     this.element.hidden = false;
@@ -39,12 +44,12 @@ export class GameOverScreen {
   }
 }
 
-function createResult(icon: string, value: string, label: string): HTMLDivElement {
+function createResult(icon: IconId, label: string, value: string): HTMLDivElement {
   return createElement(
     'div',
-    'card result',
-    createElement('span', 'result__icon', icon),
-    createElement('span', 'result__value', value),
+    'result',
+    createElement('span', 'result__icon', createIcon(icon)),
     createElement('span', 'result__label', label),
+    createElement('span', 'result__value', value),
   );
 }

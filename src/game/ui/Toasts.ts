@@ -1,11 +1,13 @@
+import type { IconId } from '../data/icons';
 import { createElement } from './createElement';
+import { createIconBox } from './createIcon';
 import { toCssColor } from './toCssColor';
 
 const DURATION = 3; // Seconds of play.
 const FADE_DURATION = 0.4; // Seconds.
 
 export type ToastContent = {
-  readonly icon: string;
+  readonly icon: IconId;
   readonly title: string;
   readonly description: string;
   readonly color: number;
@@ -22,7 +24,7 @@ export class Toasts {
     const element = createElement(
       'div',
       'toast',
-      createElement('span', 'toast__icon', icon),
+      createIconBox(icon),
       createElement(
         'div',
         '',

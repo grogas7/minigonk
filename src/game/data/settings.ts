@@ -31,6 +31,9 @@ export type SoundId =
   | 'shotgun_impact'
   | 'laser_fire'
   | 'laser_impact'
+  | 'bananarang_fire'
+  | 'bananarang_impact'
+  | 'bananarang_catch'
   | 'plasma_fire'
   | 'plasma_impact'
   | 'dragon_fire'
@@ -49,6 +52,7 @@ export type SoundId =
   | 'boss_hit'
   | 'ui_click'
   | 'ui_purchase'
+  | 'ui_banish'
   | 'pickup'
   | 'dash'
   | 'chest_open'
@@ -70,6 +74,9 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   shotgun_impact: { file: 'sounds/shotgun_impact.wav', volume: 0.25, minInterval: 0.06 },
   laser_fire: { file: 'sounds/laser_fire.wav', volume: 0.25, minInterval: 0.05 },
   laser_impact: { file: 'sounds/laser_impact.wav', volume: 0.2, minInterval: 0.06 },
+  bananarang_fire: { file: 'sounds/bananarang_fire.wav', volume: 0.35, minInterval: 0.05 },
+  bananarang_impact: { file: 'sounds/bananarang_impact.wav', volume: 0.3, minInterval: 0.06 },
+  bananarang_catch: { file: 'sounds/bananarang_catch.wav', volume: 0.25, minInterval: 0.06 },
   plasma_fire: { file: 'sounds/plasma_fire.wav', volume: 0.22, minInterval: 0.05 },
   plasma_impact: { file: 'sounds/plasma_impact.wav', volume: 0.22, minInterval: 0.06 },
   dragon_fire: { file: 'sounds/dragon_fire.wav', volume: 0.38, minInterval: 0.05 },
@@ -90,6 +97,7 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   boss_hit: { file: 'sounds/boss_hit.wav', volume: 0.35, minInterval: 0.08 },
   ui_click: { file: 'sounds/ui_click.wav', volume: 0.5, minInterval: 0.05 },
   ui_purchase: { file: 'sounds/ui_purchase.wav', volume: 0.6, minInterval: 0.05 },
+  ui_banish: { file: 'sounds/ui_banish.wav', volume: 0.6, minInterval: 0.05 },
   pickup: { file: 'sounds/pickup.wav', volume: 0.3, minInterval: 0.05 },
   dash: { file: 'sounds/dash.wav', volume: 0.45, minInterval: 0.1 },
   chest_open: { file: 'sounds/chest_open.wav', volume: 0.7, minInterval: 0 },

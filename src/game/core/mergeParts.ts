@@ -13,8 +13,11 @@ type Atlases = Map<unknown, ImageData | null>;
  * Replaces all meshes in `root` by a single toon-shaded one, with their colors and textures per
  * vertex. glTF has a mesh for every body part, and each one costs a draw call and a skeleton in
  * every copy. Parts that hang on a bone, such as hats and weapons, become part of the skin.
+ * Returns the new mesh.
  */
-export function mergeParts(root: THREE.Object3D): void {
+export function mergeParts(
+  root: THREE.Object3D,
+): THREE.Mesh<THREE.BufferGeometry, ToonMaterial> {
   root.updateMatrixWorld(true);
   const parts: THREE.Mesh[] = [];
   root.traverse((node) => {
@@ -53,9 +56,11 @@ export function mergeParts(root: THREE.Object3D): void {
     const mesh = new THREE.SkinnedMesh(merged, material);
     root.add(mesh);
     mesh.bind(skin.skeleton, skin.bindMatrix);
-  } else {
-    root.add(new THREE.Mesh(merged, material));
+    return mesh;
   }
+  const mesh = new THREE.Mesh(merged, material);
+  root.add(mesh);
+  return mesh;
 }
 
 /** Only has the attributes that all parts share, or they could not be merged. */

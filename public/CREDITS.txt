@@ -35,6 +35,9 @@ Made for this project from synthesized noise and tones, without any third-party 
   firestaff_impact
   shuriken_fire
   shuriken_impact
+  bananarang_fire
+  bananarang_impact
+  bananarang_catch
   shotgun_fire
   laser_impact
   plasma_fire
@@ -53,13 +56,15 @@ Made for this project from synthesized noise and tones, without any third-party 
   skill_heal
   skill_slow
   skill_shield
+  ui_banish
 
 
 3D MODELS
 
 All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified. The
 colors of the props, the cliffs and the skeletons are changed when the game loads them. The crown
-of the boss and the ring of the wand are made for this project, without any third-party material.
+of the boss, the ring of the wand and the banana are made for this project, without any third-party
+material.
 
 KayKit Character Pack: Adventurers 2.0 (free version), Kay Lousberg (www.kaylousberg.com)
 (https://kaylousberg.itch.io/kaykit-adventurers)
@@ -105,3 +110,9 @@ the color maps are used, scaled down to 512 x 512, except for the meadow with 10
   stone         PavingStones138    https://ambientcg.com/view?id=PavingStones138
   meadow        Ground037          https://ambientcg.com/view?id=Ground037
   rock          Rock023            https://ambientcg.com/view?id=Rock023
+
+
+INTERFACE
+
+Made for this project, without any third-party material: the font (fonts/bonk-regular, fonts/bonk-bold),
+the icons and the frames.

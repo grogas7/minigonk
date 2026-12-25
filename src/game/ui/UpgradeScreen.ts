@@ -1,16 +1,22 @@
 import type { EventBus } from '../core/EventBus';
 import type { Game } from '../core/Game';
 import type { PlayerStats } from '../core/PlayerStats';
-import type { TomeDefinition } from '../data/tomes';
-import { LAST_RESORT, UPGRADE_CHOICE_COUNT, UPGRADES } from '../data/upgrades';
+import type { IconId } from '../data/icons';
 import type { StatId, UpgradeDefinition } from '../data/upgrades';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import { weaponById } from '../data/weapons';
-import type { GameEvents, PlayerEvolution, PlayerProgress } from '../entities/GameEvents';
-import { fadeOut, playPick } from './animations';
+import type {
+  GameEvents,
+  OfferStatus,
+  PlayerEvolution,
+  PlayerProgress,
+} from '../entities/GameEvents';
+import { fadeOut, playBanish, playLeave, playPick } from './animations';
 import { createButton, createElement } from './createElement';
-import { createLevelPips } from './createLevelPips';
+import { createIcon, createIconBox } from './createIcon';
+import { createWindow } from './createWindow';
 import { createStatComparison } from './statLines';
+import type { UiEvents } from './UiEvents';
 import './upgradeScreen.css';
 
 const WEAPON_STATS: readonly StatId[] = ['damage', 'fireRate', 'range', 'projectileCount'];
@@ -20,35 +26,48 @@ const KIND_LABELS: Readonly<Record<UpgradeDefinition['kind'], string>> = {
   bonus: 'Bonus',
 };
 
+/** All of them change the offers at once; the screen reads them again afterwards. */
 export type UpgradeScreenCallbacks = {
-  readonly isAvailable: (upgrade: UpgradeDefinition) => boolean;
+  /** Another level needs offers. */
+  readonly onDraw: () => void;
   readonly onSelect: (upgrade: UpgradeDefinition) => void;
-  /** The weapon has evolved by itself; this only confirms having seen it. */
-  readonly onEvolutionConfirmed: () => void;
+  readonly onReroll: () => void;
+  readonly onBanish: (upgrade: UpgradeDefinition) => void;
   readonly onClose: () => void;
 };
 
-type CardContent = {
-  /** Also decides the color, see `upgradeScreen.css`. */
+type OfferContent = {
+  /** Also decides the colors, see `upgradeScreen.css`. */
   readonly kind: UpgradeDefinition['kind'] | 'evolution';
   readonly kindLabel: string;
-  readonly icon: string;
+  readonly icon: IconId;
   readonly name: string;
-  readonly description: string;
-  readonly changes: HTMLElement;
-  /** What stands in the upper corner. */
-  readonly level: string | HTMLElement;
-  readonly action: string;
+  /** In the upper corner. */
+  readonly tag: string;
+  /** Below the name. */
+  readonly details: readonly HTMLElement[];
 };
 
 /**
- * Pauses the game on level-up until an upgrade is chosen for every level gained. A level that
- * evolves the weapon shows that instead of a choice.
+ * Pauses the game on level-up until the player has taken or skipped an offer for every level
+ * gained. A level that evolves the weapon shows that instead of the offers.
  */
 export class UpgradeScreen {
-  private readonly element = createElement('div', 'screen screen--overlay upgrade-screen');
+  private readonly element = createElement('div', 'screen screen--overlay');
+  private readonly offerWindow: HTMLElement;
+  private readonly hint = createElement('p', 'window__hint');
+  private readonly rows = createElement('div', 'offers');
+  private readonly coins = createElement('span', '');
+  private readonly banishButton: HTMLButtonElement;
+  private readonly banishLabel = createElement('span', '');
+  private readonly banishCount = createElement('span', 'button__count');
+  private readonly rerollButton: HTMLButtonElement;
+  private readonly rerollCost = createElement('span', '');
+
+  private readonly uiEvents: EventBus<UiEvents>;
   private readonly game: Game;
   private readonly stats: Readonly<PlayerStats>;
+  private readonly status: OfferStatus;
   private readonly callbacks: UpgradeScreenCallbacks;
   /** Level-ups still waiting for a choice, including the one on screen. */
   private pendingChoices = 0;
@@ -56,19 +75,48 @@ export class UpgradeScreen {
   private level = 1;
   /** Still to be shown. */
   private evolution: EvolutionDefinition | null = null;
-  /** A choice has been made, and its animation has not ended yet. */
-  private hasChosen = false;
+  /** The next offer that is clicked will be removed instead of taken. */
+  private isBanishing = false;
+  /** An animation has to end first, and a second click must not do anything twice. */
+  private isBusy = false;
   private closing: Animation | null = null;
 
   constructor(
     events: EventBus<GameEvents>,
+    uiEvents: EventBus<UiEvents>,
     game: Game,
     stats: Readonly<PlayerStats>,
+    status: OfferStatus,
     callbacks: UpgradeScreenCallbacks,
   ) {
+    this.uiEvents = uiEvents;
     this.game = game;
     this.stats = stats;
+    this.status = status;
     this.callbacks = callbacks;
+
+    this.banishButton = createButton(
+      'button button--red',
+      this.toggleBanishing,
+      this.banishCount,
+      this.banishLabel,
+    );
+    this.rerollButton = createButton(
+      'button button--blue',
+      this.reroll,
+      createElement('span', 'button__count', createIcon('coin'), this.rerollCost),
+      'YENİLE',
+    );
+    this.offerWindow = createWindow('', {
+      title: 'YÜKSELTME TEKLİFLERİ',
+      aside: createElement('span', 'icon-text icon-text--gold', createIcon('coin'), this.coins),
+      body: [this.hint, this.rows],
+      footer: [
+        this.banishButton,
+        createButton('button button--green', this.skip, 'GEÇ'),
+        this.rerollButton,
+      ],
+    });
     this.element.hidden = true;
     document.body.append(this.element);
 
@@ -86,7 +134,7 @@ export class UpgradeScreen {
     // Further level-ups wait until the choice on screen has been made.
     if (this.pendingChoices === 1) {
       this.game.pause();
-      this.showChoices();
+      this.showNext();
       this.open();
     }
   };
@@ -95,7 +143,7 @@ export class UpgradeScreen {
     this.evolution = evolution;
     // Whether the level-up itself arrives before or after this depends on the listeners' order.
     if (this.pendingChoices > 0) {
-      this.showChoices();
+      this.showNext();
     }
   };
 
@@ -118,142 +166,223 @@ export class UpgradeScreen {
     this.callbacks.onClose();
   }
 
-  /** `apply` takes effect right away; only the screen waits for the animation of the card. */
-  private choose(card: HTMLElement, apply: () => void): void {
-    if (this.hasChosen) {
+  /** Shows the evolution that is due, or else new offers. */
+  private showNext(): void {
+    this.isBusy = false;
+    this.isBanishing = false;
+    if (this.evolution) {
+      this.element.replaceChildren(
+        createElement('div', 'rays rays--gold'),
+        this.createEvolutionWindow(this.evolution),
+      );
       return;
     }
-    this.hasChosen = true;
+    this.callbacks.onDraw();
+    this.showOffers();
+    // Added again, which also restarts the animations.
+    this.element.replaceChildren(createElement('div', 'rays'), this.offerWindow);
+  }
+
+  private readonly finishLevel = (): void => {
+    this.pendingChoices--;
+    if (this.pendingChoices > 0) {
+      this.showNext();
+    } else {
+      this.close();
+    }
+  };
+
+  private showOffers(): void {
+    this.rows.replaceChildren(
+      ...this.status.offers.map((upgrade, index) => this.createOffer(upgrade, index)),
+    );
+    this.showStatus();
+  }
+
+  /** Everything besides the offers themselves. */
+  private showStatus(): void {
+    const { coins, rerollCost, canReroll, banishesLeft, canBanish } = this.status;
+    const { isBanishing } = this;
+    this.coins.textContent = `${coins}`;
+    this.rerollCost.textContent = `${rerollCost}`;
+    this.rerollButton.disabled = !canReroll;
+    this.banishCount.textContent = `${banishesLeft}`;
+    this.banishLabel.textContent = isBanishing ? 'İPTAL' : 'YOK ET';
+    this.banishButton.disabled = !canBanish;
+    this.banishButton.setAttribute('aria-pressed', `${isBanishing}`);
+    this.rows.classList.toggle('offers--banishing', isBanishing);
+    this.hint.classList.toggle('window__hint--warning', isBanishing);
+    this.hint.textContent = isBanishing
+      ? 'Yok edilecek teklifi seç'
+      : `Seviye ${this.level - this.pendingChoices + 1}: bir teklif seç`;
+  }
+
+  /** `apply` takes effect right away; only the screen waits for the animation of the card. */
+  private take(card: HTMLElement, apply: () => void): void {
+    this.isBusy = true;
+    this.uiEvents.emit('ui:click', undefined);
     apply();
-    playPick(card, () => {
-      this.pendingChoices--;
-      if (this.pendingChoices > 0) {
-        this.showChoices();
+    playPick(card, this.finishLevel);
+  }
+
+  private banish(card: HTMLElement, upgrade: UpgradeDefinition): void {
+    const index = this.status.offers.indexOf(upgrade);
+    const previousCount = this.status.offers.length;
+    this.isBusy = true;
+    this.isBanishing = false;
+    this.uiEvents.emit('ui:banish', undefined);
+    this.callbacks.onBanish(upgrade);
+    this.showStatus();
+    playBanish(card, () => {
+      this.isBusy = false;
+      const { offers } = this.status;
+      const replacement = offers[index];
+      if (replacement && offers.length === previousCount) {
+        card.replaceWith(this.createOffer(replacement, 0));
       } else {
-        this.close();
+        card.remove();
       }
     });
   }
 
-  /** Builds everything anew, which also restarts the animations. */
-  private showChoices(): void {
-    this.hasChosen = false;
-    const { evolution } = this;
-    if (evolution) {
-      this.element.replaceChildren(
-        createElement('div', 'upgrade-screen__rays'),
-        createHeader('Evrim!', `${weaponById(evolution.baseWeapon).name} evrimleşti`),
-        createElement('div', 'upgrade-screen__cards', this.createEvolutionCard(evolution)),
-      );
+  private readonly toggleBanishing = (): void => {
+    if (!this.isBusy) {
+      this.uiEvents.emit('ui:click', undefined);
+      this.isBanishing = !this.isBanishing;
+      this.showStatus();
+    }
+  };
+
+  private readonly skip = (): void => {
+    if (!this.isBusy) {
+      this.isBusy = true;
+      this.uiEvents.emit('ui:click', undefined);
+      this.finishLevel();
+    }
+  };
+
+  private readonly reroll = (): void => {
+    if (this.isBusy) {
       return;
     }
-    const cards = this.pickUpgrades().map((upgrade, index) => this.createCard(upgrade, index));
-    this.element.replaceChildren(
-      createHeader('Seviye Atladın!', `Seviye ${this.level - this.pendingChoices + 1}`),
-      createElement('div', 'upgrade-screen__cards', ...cards),
-    );
-  }
+    this.isBusy = true;
+    this.isBanishing = false;
+    this.uiEvents.emit('ui:purchase', undefined);
+    this.callbacks.onReroll();
+    this.showStatus();
+    playLeave(this.rows, () => {
+      this.isBusy = false;
+      this.showOffers();
+    });
+  };
 
-  private pickUpgrades(): readonly UpgradeDefinition[] {
-    const available = UPGRADES.filter(this.callbacks.isAvailable);
-    return available.length > 0 ? pickSeveral(available, UPGRADE_CHOICE_COUNT) : [LAST_RESORT];
-  }
-
-  private createCard(upgrade: UpgradeDefinition, index: number): HTMLButtonElement {
-    const after = this.stats.copy();
-    after.applyUpgrade(upgrade);
-    const shownStats = upgrade.kind === 'weapon' ? WEAPON_STATS : upgrade.shownStats;
-    const { kind, icon, name, description } = upgrade;
-    const card = createCard(
+  private createOffer(upgrade: UpgradeDefinition, index: number): HTMLButtonElement {
+    const { kind, icon, name } = upgrade;
+    const card = createRow(
       {
         kind,
         kindLabel: KIND_LABELS[kind],
         icon,
         name,
-        description,
-        changes: createStatComparison(shownStats, this.stats, after),
-        level: kind === 'tome' ? this.createLevel(upgrade) : 'Yeni',
-        action: 'Seç',
+        tag: this.tagOf(upgrade),
+        details: this.createDetails(upgrade),
       },
-      () => this.choose(card, () => this.callbacks.onSelect(upgrade)),
+      () => {
+        if (this.isBusy) {
+          return;
+        }
+        if (this.isBanishing) {
+          this.banish(card, upgrade);
+        } else {
+          this.take(card, () => this.callbacks.onSelect(upgrade));
+        }
+      },
     );
     card.style.setProperty('--index', `${index}`);
     return card;
   }
 
-  private createLevel({ id, maxLevel }: TomeDefinition): HTMLSpanElement {
-    const level = this.stats.tomeLevel(id);
-    return createElement(
-      'span',
-      'upgrade-card__level',
-      `Lv ${level}/${maxLevel}`,
-      createLevelPips(level, maxLevel),
-    );
+  /** The level that a tome would have, unless it is new. */
+  private tagOf(upgrade: UpgradeDefinition): string {
+    if (upgrade.kind === 'bonus') {
+      return '';
+    }
+    const level = upgrade.kind === 'tome' ? this.stats.tomeLevel(upgrade.id) : 0;
+    return upgrade.kind === 'tome' && level > 0 ? `LVL ${level + 1}/${upgrade.maxLevel}` : 'NEW';
   }
 
-  private createEvolutionCard(evolution: EvolutionDefinition): HTMLButtonElement {
-    const before = this.stats.copy();
-    before.equipWeapon(weaponById(evolution.baseWeapon));
+  /** A tome shows first what it changes, everything else what it is. */
+  private createDetails(upgrade: UpgradeDefinition): readonly HTMLElement[] {
+    const after = this.stats.copy();
+    after.applyUpgrade(upgrade);
+    const shownStats = upgrade.kind === 'weapon' ? WEAPON_STATS : upgrade.shownStats;
+    const changes = createStatComparison(shownStats, this.stats, after);
+    const description = createElement('span', 'card__description', upgrade.description);
+    const [first, second] =
+      upgrade.kind === 'tome' ? [changes, description] : [description, changes];
+    second.classList.add('offer__small-print');
+    return [first, second];
+  }
+
+  private createEvolutionWindow(evolution: EvolutionDefinition): HTMLElement {
     const { name, description, evolvedWeapon } = evolution;
-    const card = createCard(
+    const baseWeapon = weaponById(evolution.baseWeapon);
+    const before = this.stats.copy();
+    before.equipWeapon(baseWeapon);
+    const confirm = (): void => {
+      if (!this.isBusy) {
+        this.take(card, () => {
+          this.evolution = null;
+        });
+      }
+    };
+    const card = createRow(
       {
         kind: 'evolution',
-        kindLabel: 'Evrim',
+        kindLabel: 'Efsanevi',
         icon: weaponById(evolvedWeapon).icon,
         name,
-        description,
-        changes: createStatComparison(['weapon', ...WEAPON_STATS], before, this.stats),
-        level: 'Efsanevi',
-        action: 'Al',
+        tag: 'NEW',
+        details: [
+          createElement('span', 'card__description', description),
+          createStatComparison(WEAPON_STATS, before, this.stats),
+        ],
       },
-      () => {
-        this.choose(card, () => {
-          this.evolution = null;
-          this.callbacks.onEvolutionConfirmed();
-        });
-      },
+      confirm,
     );
-    return card;
+    return createWindow('window--evolution', {
+      title: 'SİLAHIN EVRİMLEŞTİ!',
+      body: [
+        createElement('p', 'window__hint', `${baseWeapon.name} artık çok daha güçlü`),
+        createElement('div', 'offers', card),
+      ],
+      footer: [createButton('button button--green', confirm, 'AL')],
+    });
   }
 }
 
-function createHeader(title: string, subtitle: string): HTMLElement {
-  return createElement(
-    'header',
-    'upgrade-screen__header',
-    createElement('h1', 'title', title),
-    createElement('p', 'subtitle', subtitle),
-  );
-}
-
-/** The whole card is the button. */
-function createCard(content: CardContent, onClick: () => void): HTMLButtonElement {
-  const { kind, kindLabel, level, icon, name, description, changes, action } = content;
+/** The whole row is the button. */
+function createRow(
+  { kind, kindLabel, icon, name, tag, details }: OfferContent,
+  onClick: () => void,
+): HTMLButtonElement {
   const card = createButton(
-    `card card--interactive upgrade-card upgrade-card--${kind}`,
+    `card card--interactive offer offer--${kind}`,
     onClick,
     createElement(
       'span',
-      'upgrade-card__top',
-      createElement('span', 'upgrade-card__kind', kindLabel),
-      level,
+      'offer__side',
+      createElement('span', 'offer__kind', kindLabel),
+      createIconBox(icon),
     ),
-    createElement('span', 'card__icon', icon),
-    createElement('span', 'card__name', name),
-    createElement('span', 'card__description', description),
-    changes,
-    createElement('span', 'card__action', action),
+    createElement(
+      'span',
+      'offer__text',
+      createElement('span', 'card__name', name),
+      ...details,
+    ),
+    createElement('span', 'offer__tag', tag),
   );
-  card.setAttribute('aria-label', `${action}: ${name}`);
+  card.setAttribute('aria-label', `Seç: ${name}`);
   return card;
-}
-
-/** Picks up to `count` different items. */
-function pickSeveral<T>(items: readonly T[], count: number): T[] {
-  const remaining = [...items];
-  const picked: T[] = [];
-  while (picked.length < count && remaining.length > 0) {
-    picked.push(...remaining.splice(Math.floor(Math.random() * remaining.length), 1));
-  }
-  return picked;
 }

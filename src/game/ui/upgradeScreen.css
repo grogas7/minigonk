@@ -4,101 +4,130 @@
   }
 }
 
-.upgrade-screen__header {
-  display: grid;
-  gap: 6px;
-}
-
-.upgrade-screen__cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 22px;
-  justify-content: center;
-  width: 100%;
-}
-
-/* Behind an evolution. */
-.upgrade-screen__rays {
-  position: absolute;
+/* Behind the window. */
+.rays {
+  position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
 
-.upgrade-screen__rays::before {
+.rays::before {
   content: '';
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 1100px;
-  height: 1100px;
-  margin: -550px;
-  background: repeating-conic-gradient(rgb(255 200 61 / 0.22) 0 12deg, transparent 12deg 30deg);
-  mask: radial-gradient(closest-side, #000 20%, transparent);
-  animation: turn 40s linear infinite;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax;
+  background: repeating-conic-gradient(var(--color, #e4eba0) 0 9deg, transparent 0 22.5deg);
+  opacity: 0.22;
+  animation: turn 80s linear infinite;
 }
 
-.upgrade-card {
-  /* Three of them share even a narrow window. */
-  flex: 1 1 0;
-  min-width: 190px;
-  max-width: 270px;
-  min-height: 390px;
+.rays--gold::before {
+  --color: #ffc52e;
+  opacity: 0.4;
 }
 
-.upgrade-card--tome {
-  --accent: #6c9dff;
-  --accent-2: #a56bff;
+.window--evolution {
+  --width: 370;
 }
 
-.upgrade-card--weapon {
-  --accent: #3fdc8a;
-  --accent-2: #13a89a;
+.window--evolution .window__header {
+  background-color: #5a4310;
 }
 
-.upgrade-card--evolution {
-  --accent: #ffc83d;
-  --accent-2: #ff8a1f;
-  max-width: 420px;
+.window__hint--warning {
+  color: var(--red);
 }
 
-.upgrade-card--bonus {
-  --accent: #ff8fa3;
-  --accent-2: #ff5d7a;
+.offers {
+  display: grid;
+  gap: calc(6 * var(--px));
 }
 
-.upgrade-card__top {
-  align-self: stretch;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  color: var(--text-dim);
-  font-size: 13px;
+/* A row: the kind and the icon, the name with its details, and what stands in the corner. */
+.offer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(9 * var(--px));
+  align-items: center;
+  width: 100%;
+  min-height: calc(72 * var(--px));
+  padding: calc(1 * var(--px)) calc(8 * var(--px)) calc(4 * var(--px));
+}
+
+.offer--weapon {
+  --accent: var(--blue);
+  --tint: #0d2033;
+}
+
+.offer--bonus {
+  --accent: #ff93ad;
+  --tint: #321320;
+}
+
+.offer--evolution {
+  --accent: var(--gold);
+  --tint: #2c2504;
+}
+
+.offers--banishing .offer {
+  --accent: var(--red);
+  --tint: #33100e;
+}
+
+.offer__side {
+  --zoom: 2;
+  display: grid;
+  justify-items: center;
+}
+
+.offer__kind {
+  color: var(--accent);
   font-weight: 700;
 }
 
-.upgrade-card__kind {
-  padding: 2px 10px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border-radius: 99px;
-}
-
-.upgrade-card__level {
+.offer__text {
   display: grid;
-  gap: 5px;
-  justify-items: end;
+  gap: calc(1 * var(--px));
+  /* Down to the middle of the icon, whose label is only on the left. */
+  padding-top: calc(4 * var(--px));
 }
 
-.upgrade-card--evolution .card__icon {
-  width: 120px;
-  height: 120px;
-  font-size: 66px;
+/* Leaves room for the corner. */
+.offer .card__name {
+  margin-right: calc(50 * var(--px));
 }
 
-.upgrade-card--evolution .card__name {
-  color: var(--accent);
-  font-size: 32px;
-  font-weight: 900;
+.offer__small-print {
+  color: var(--text-dim);
+  font-size: var(--size-small);
+  font-weight: 700;
+  text-shadow: none;
+}
+
+.offer__small-print.stat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(5 * var(--px));
+}
+
+.offer__small-print .stat-list__line {
+  gap: calc(2 * var(--px));
+}
+
+/* Another weapon can also be worse at something. */
+.offer__small-print .stat-list__new {
+  color: var(--text);
+}
+
+.offer__tag {
+  position: absolute;
+  top: calc(5 * var(--px));
+  right: calc(8 * var(--px));
+  color: var(--gold);
+  font-weight: 700;
 }

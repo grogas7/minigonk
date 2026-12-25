@@ -1,13 +1,14 @@
 import { createElement } from './createElement';
+import { createIcon } from './createIcon';
 import './menus.css';
 
 /** Covers the page until the assets are loaded. */
 export class LoadingScreen {
   private readonly element = createElement(
     'div',
-    'screen screen--menu',
-    createElement('div', 'spinner'),
-    createElement('p', 'subtitle', 'Yükleniyor...'),
+    'screen screen--menu loading',
+    createElement('div', 'loading__icon', createIcon('banana')),
+    createElement('p', 'loading__text', 'Yükleniyor...'),
   );
 
   constructor() {

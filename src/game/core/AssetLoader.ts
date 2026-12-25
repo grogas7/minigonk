@@ -146,20 +146,21 @@ export class AssetLoader {
       const { attachments = [], animationFiles = [] } = definition;
       const [gltf, clips, objects] = await withTimeout(
         Promise.all([
-          this.loadFile(definition.file),
+          definition.file === undefined ? null : this.loadFile(definition.file),
           Promise.all(animationFiles.map((file) => this.loadClips(file))),
           Promise.all(attachments.map((attachment) => this.loadAttachment(attachment))),
         ]),
         MODEL_LOAD_TIMEOUT * 1000,
       );
+      const scene = gltf?.scene ?? new THREE.Group();
       // Before attaching anything, which should keep its own colors.
-      recolor(gltf.scene, definition);
+      recolor(scene, definition);
       for (const { bone, object } of objects) {
-        attach(gltf.scene, bone, object);
+        attach(scene, bone, object);
       }
       this.models.set(id, {
-        template: createTemplate(gltf.scene, definition),
-        animations: [...gltf.animations, ...clips.flat()],
+        template: createTemplate(scene, definition),
+        animations: [...(gltf?.animations ?? []), ...clips.flat()],
       });
     } catch (error) {
       console.warn(`Could not load the model "${id}"`, error);

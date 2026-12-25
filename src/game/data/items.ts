@@ -1,3 +1,4 @@
+import type { IconId } from './icons';
 import type { UpgradableStats } from './upgrades';
 
 export type ItemRarity = 'common' | 'rare' | 'epic';
@@ -20,7 +21,7 @@ export type ItemDefinition = {
   readonly name: string;
   readonly description: string;
   readonly rarity: ItemRarity;
-  readonly icon: string;
+  readonly icon: IconId;
   readonly apply: (stats: UpgradableStats) => void;
 };
 
@@ -30,7 +31,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Hızlı Ayakkabı',
     description: '+%15 hareket hızı',
     rarity: 'common',
-    icon: '👟',
+    icon: 'boots',
     apply: (stats) => {
       stats.moveSpeed *= 1.15;
     },
@@ -40,7 +41,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Kan Taşı',
     description: '+25 maksimum can ve 25 can',
     rarity: 'common',
-    icon: '🩸',
+    icon: 'ruby',
     apply: (stats) => {
       stats.maxHp += 25;
       stats.hp += 25;
@@ -51,7 +52,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Mıknatıs',
     description: '+%50 XP çekim menzili',
     rarity: 'common',
-    icon: '🧲',
+    icon: 'magnet',
     apply: (stats) => {
       stats.pickupRange *= 1.5;
     },
@@ -61,7 +62,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Keskin Nişan',
     description: '+%20 hasar',
     rarity: 'rare',
-    icon: '🎯',
+    icon: 'target',
     apply: (stats) => {
       stats.damage *= 1.2;
     },
@@ -71,7 +72,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Altın Pusula',
     description: '+%25 altın kazanımı',
     rarity: 'rare',
-    icon: '🧭',
+    icon: 'compass',
     apply: (stats) => {
       stats.coinBonusPercent += 25;
     },
@@ -81,7 +82,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Kritik Göz',
     description: '+%10 ihtimalle 2 kat hasar',
     rarity: 'rare',
-    icon: '👁️',
+    icon: 'eye',
     apply: (stats) => {
       stats.critChance += 0.1;
     },
@@ -91,7 +92,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Zırh',
     description: '-%15 alınan hasar',
     rarity: 'rare',
-    icon: '🪖',
+    icon: 'helmet',
     apply: (stats) => {
       stats.damageTaken *= 0.85;
     },
@@ -101,7 +102,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Atış Hızı Tılsımı',
     description: '+%15 atış hızı',
     rarity: 'rare',
-    icon: '⚡',
+    icon: 'amulet',
     apply: (stats) => {
       stats.fireRate *= 1.15;
     },
@@ -111,7 +112,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Buz Kalbi',
     description: 'Düşmanlar %10 yavaşlar',
     rarity: 'epic',
-    icon: '❄️',
+    icon: 'ice-heart',
     apply: (stats) => {
       stats.enemySpeed *= 0.9;
     },
@@ -121,7 +122,7 @@ export const ITEMS: readonly ItemDefinition[] = [
     name: 'Ateş Ruhu',
     description: 'Silahın %20 ekstra hasar verir',
     rarity: 'epic',
-    icon: '🔥',
+    icon: 'flame',
     apply: (stats) => {
       stats.fireDamage += 0.2;
     },

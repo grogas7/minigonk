@@ -4,6 +4,7 @@ import type { EventBus } from '../core/EventBus';
 import { MAX_MOUSE_SENSITIVITY, MIN_MOUSE_SENSITIVITY } from '../data/camera';
 import { FADE_OUT, fadeOut } from './animations';
 import { createButton, createElement } from './createElement';
+import { createWindow } from './createWindow';
 import type { UiEvents } from './UiEvents';
 import './menus.css';
 
@@ -38,32 +39,38 @@ export class SettingsPanel {
     this.element = createElement(
       'dialog',
       'settings',
-      createElement('h2', 'settings__title', 'Ayarlar'),
-      createGroup(
-        'Ses',
-        this.createSlider('Ana ses', master, (volume) => audio.setMasterVolume(volume)),
-        this.createSlider('Efektler', sfx, (volume) => audio.setSfxVolume(volume)),
-        this.createSlider('Müzik', music, (volume) => audio.setMusicVolume(volume)),
-        createElement('label', 'settings__row', 'Sesi kapat (M)', this.muteSwitch),
-      ),
-      createGroup(
-        'Kamera',
-        this.createSlider(
-          'Fare hassasiyeti',
-          camera.sensitivity,
-          (sensitivity) => camera.setSensitivity(sensitivity),
-          MIN_MOUSE_SENSITIVITY,
-          MAX_MOUSE_SENSITIVITY,
-        ),
-      ),
-      createButton(
-        'button settings__close',
-        () => {
-          events.emit('ui:click', undefined);
-          this.close();
-        },
-        'Kapat',
-      ),
+      createWindow('window--settings', {
+        title: 'AYARLAR',
+        body: [
+          createGroup(
+            'Ses',
+            this.createSlider('Ana ses', master, (volume) => audio.setMasterVolume(volume)),
+            this.createSlider('Efektler', sfx, (volume) => audio.setSfxVolume(volume)),
+            this.createSlider('Müzik', music, (volume) => audio.setMusicVolume(volume)),
+            createElement('label', 'settings__row', 'Sesi kapat (M)', this.muteSwitch),
+          ),
+          createGroup(
+            'Kamera',
+            this.createSlider(
+              'Fare hassasiyeti',
+              camera.sensitivity,
+              (sensitivity) => camera.setSensitivity(sensitivity),
+              MIN_MOUSE_SENSITIVITY,
+              MAX_MOUSE_SENSITIVITY,
+            ),
+          ),
+        ],
+        footer: [
+          createButton(
+            'button button--green',
+            () => {
+              events.emit('ui:click', undefined);
+              this.close();
+            },
+            'KAPAT',
+          ),
+        ],
+      }),
     );
     this.element.setAttribute('aria-label', 'Ayarlar');
     this.element.addEventListener('cancel', (event) => {
@@ -110,7 +117,7 @@ export class SettingsPanel {
     slider.setAttribute('aria-label', name);
 
     const showValue = (): void => {
-      value.textContent = `%${slider.value}`;
+      value.textContent = `${slider.value}%`;
       const share = (slider.valueAsNumber / 100 - min) / (max - min);
       slider.style.setProperty('--fill', `${share}`);
     };
@@ -130,7 +137,7 @@ function createGroup(heading: string, ...rows: readonly HTMLElement[]): HTMLElem
   return createElement(
     'section',
     'settings__group',
-    createElement('h3', 'settings__heading', heading),
+    createElement('h2', 'settings__heading', heading),
     ...rows,
   );
 }

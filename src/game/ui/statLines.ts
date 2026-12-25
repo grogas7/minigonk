@@ -7,6 +7,8 @@ type Stats = Readonly<PlayerStats>;
 type StatLine = {
   readonly label: string;
   readonly format: (stats: Stats) => string;
+  /** Follows the value, but only the second one of a comparison. */
+  readonly unit?: string;
 };
 
 const NOTHING = '–';
@@ -20,30 +22,34 @@ const STAT_LINES: Readonly<Record<StatId, StatLine>> = {
       return decimal(hitDamage * (explosion?.damageMultiplier ?? 1));
     },
   },
-  fireRate: { label: 'Atış hızı', format: ({ fireRate }) => `${decimal(fireRate)}/sn` },
-  range: { label: 'Menzil', format: ({ range }) => `${decimal(range)} m` },
+  fireRate: { label: 'Atış Hızı', format: ({ fireRate }) => decimal(fireRate), unit: '/sn' },
+  range: { label: 'Menzil', format: ({ range }) => decimal(range), unit: ' m' },
   projectileCount: {
     label: 'Mermi',
     format: ({ projectileCount }) => (projectileCount > 0 ? `${projectileCount}` : NOTHING),
   },
-  critChance: { label: 'Kritik şansı', format: ({ critChance }) => percent(critChance) },
+  critChance: { label: 'Kritik Şans', format: ({ critChance }) => percent(critChance) },
   areaSize: { label: 'Boyut', format: ({ areaSize }) => percent(areaSize) },
   hp: { label: 'Can', format: ({ hp }) => `${Math.ceil(hp)}` },
-  maxHp: { label: 'Maks. can', format: ({ maxHp }) => `${maxHp}` },
-  moveSpeed: { label: 'Hareket hızı', format: ({ moveSpeed }) => `${decimal(moveSpeed)} m/sn` },
+  maxHp: { label: 'Maks. Can', format: ({ maxHp }) => `${maxHp}` },
+  moveSpeed: { label: 'Hız', format: ({ moveSpeed }) => decimal(moveSpeed), unit: ' m/sn' },
   damageReduction: {
-    label: 'Hasar azaltma',
+    label: 'Hasar Azaltma',
     format: ({ damageReduction }) => percent(damageReduction),
   },
-  magnetRange: { label: 'XP çekimi', format: ({ magnetRange }) => `${decimal(magnetRange)} m` },
+  magnetRange: {
+    label: 'XP Çekimi',
+    format: ({ magnetRange }) => decimal(magnetRange),
+    unit: ' m',
+  },
   luck: { label: 'Şans', format: ({ luck }) => percent(luck) },
-  lifesteal: { label: 'Can çalma', format: ({ lifesteal }) => percent(lifesteal) },
+  lifesteal: { label: 'Can Çalma', format: ({ lifesteal }) => percent(lifesteal) },
 };
 
 /** One line per stat, with its value. */
 export function createStatList(ids: readonly StatId[], stats: Stats): HTMLSpanElement {
-  return createList(ids, ({ format }) => [
-    createElement('span', 'stat-list__value', format(stats)),
+  return createList(ids, ({ format, unit = '' }) => [
+    createElement('span', 'stat-list__value', `${format(stats)}${unit}`),
   ]);
 }
 
@@ -53,16 +59,16 @@ export function createStatComparison(
   before: Stats,
   after: Stats,
 ): HTMLSpanElement {
-  return createList(ids, ({ format }) => {
+  return createList(ids, ({ format, unit = '' }) => {
     const oldValue = format(before);
     const newValue = format(after);
     if (oldValue === newValue) {
-      return [createElement('span', 'stat-list__value', newValue)];
+      return [createElement('span', 'stat-list__value', `${newValue}${unit}`)];
     }
     return [
       createElement('span', 'stat-list__old', oldValue),
       createElement('span', 'stat-list__arrow', '→'),
-      createElement('span', 'stat-list__new', newValue),
+      createElement('span', 'stat-list__new', `${newValue}${unit}`),
     ];
   });
 }
@@ -80,7 +86,7 @@ function createList(
       return createElement(
         'span',
         'stat-list__line',
-        createElement('span', 'stat-list__label', line.label),
+        createElement('span', 'stat-list__label', `${line.label}:`),
         ...createValues(line),
       );
     }),
@@ -93,5 +99,5 @@ function decimal(value: number): string {
 }
 
 function percent(share: number): string {
-  return `%${Math.round(share * 100)}`;
+  return `${Math.round(share * 100)}%`;
 }

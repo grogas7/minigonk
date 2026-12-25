@@ -1,6 +1,7 @@
+import type { IconId } from './icons';
 import { TOMES } from './tomes';
 import type { TomeDefinition } from './tomes';
-import { LASER, SHOTGUN } from './weapons';
+import { BANANARANG, LASER, SHOTGUN } from './weapons';
 
 /**
  * The stats an upgrade or item may change. Declared here because `data` cannot import
@@ -64,7 +65,7 @@ export type WeaponUnlock = {
   readonly id: string;
   readonly name: string;
   readonly description: string;
-  readonly icon: string;
+  readonly icon: IconId;
   /** Id of the weapon, see `weapons.ts`. */
   readonly weapon: string;
   /** Player level from which it is offered. */
@@ -77,7 +78,7 @@ export type BonusDefinition = {
   readonly id: string;
   readonly name: string;
   readonly description: string;
-  readonly icon: string;
+  readonly icon: IconId;
   readonly shownStats: readonly StatId[];
   readonly apply: (stats: UpgradableStats) => void;
 };
@@ -87,8 +88,18 @@ export type UpgradeDefinition = TomeDefinition | WeaponUnlock | BonusDefinition;
 /** Early levels build up the starting weapon before it can be replaced. */
 const WEAPON_UNLOCK_LEVEL = 5;
 
-/** Cards offered per level-up. */
+/** Offered per level-up. */
 export const UPGRADE_CHOICE_COUNT = 3;
+
+/** How many offers the player can remove for the rest of a run. */
+export const BANISH_COUNT = 2;
+
+const REROLL_COST = { base: 10, step: 10 }; // Coins.
+
+/** Coins for other offers. Every reroll makes the next one of the run more expensive. */
+export function rerollCost(previousRerolls: number): number {
+  return REROLL_COST.base + previousRerolls * REROLL_COST.step;
+}
 
 const WEAPON_UNLOCKS: readonly WeaponUnlock[] = [
   {
@@ -109,6 +120,15 @@ const WEAPON_UNLOCKS: readonly WeaponUnlock[] = [
     weapon: LASER.id,
     minLevel: WEAPON_UNLOCK_LEVEL,
   },
+  {
+    kind: 'weapon',
+    id: 'unlock-bananarang',
+    name: BANANARANG.name,
+    description: 'Silahının yerine geçer: muz herkesi delip geçer, dönerken bir daha vurur.',
+    icon: BANANARANG.icon,
+    weapon: BANANARANG.id,
+    minLevel: WEAPON_UNLOCK_LEVEL,
+  },
 ];
 
 export const UPGRADES: readonly UpgradeDefinition[] = [...TOMES, ...WEAPON_UNLOCKS];
@@ -119,7 +139,7 @@ export const LAST_RESORT: BonusDefinition = {
   id: 'feast',
   name: 'Ziyafet',
   description: 'Tüm canını yeniler.',
-  icon: '🍗',
+  icon: 'drumstick',
   shownStats: ['hp'],
   apply: (stats) => {
     stats.hp = stats.maxHp;

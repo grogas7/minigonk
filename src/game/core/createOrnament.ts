@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { OrnamentId } from '../data/models';
+import { createBanana } from './createBanana';
 
 const GOLD = 0xffc21f;
 const RUBY = 0xe0203a;
@@ -11,9 +12,16 @@ const CROWN_POINTS = 7;
 const CROWN = { radius: 0.5, height: 0.26, thickness: 0.05, pointHeight: 0.3, gemSize: 0.06 };
 const HALO = { radius: 0.5, thickness: 0.09, coreSize: 0.2 };
 
-/** Shapes that no model file has. They are one unit wide, and become part of a model. */
+/** Shapes that no model file has. They are one unit in size, and become part of a model. */
 export function createOrnament(id: OrnamentId): THREE.Object3D {
-  return id === 'crown' ? createCrown() : createHalo();
+  switch (id) {
+    case 'banana':
+      return createBanana();
+    case 'crown':
+      return createCrown();
+    case 'halo':
+      return createHalo();
+  }
 }
 
 /** Stands on its origin. */

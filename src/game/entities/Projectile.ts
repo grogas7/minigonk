@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createBanana } from '../core/createBanana';
+import { createOutlineMaterial } from '../core/inkOutline';
+import { mergeParts } from '../core/mergeParts';
 import type { PlayerStats } from '../core/PlayerStats';
 import type { Terrain } from '../core/Terrain';
 import {
@@ -13,6 +16,7 @@ import { PLAYER_SIZE } from '../data/player';
 import {
   ARROW_LENGTH,
   ARROW_RADIUS,
+  BANANA_LENGTH,
   BEAM_LENGTH,
   BEAM_RADIUS,
   FIREBALL_RADIUS,
@@ -29,6 +33,8 @@ type Look = {
   readonly emissiveIntensity: number;
   /** Of the middle, if it differs from the color of the weapon. */
   readonly coreColor?: number;
+  /** Shared by all projectiles, and used instead of those that glow in the weapon's color. */
+  readonly materials?: { readonly core: THREE.Material; readonly halo: THREE.Material };
 };
 
 // Shared by all projectiles. The long shapes are turned from Y to +Z, the flight direction.
@@ -38,6 +44,7 @@ const LOOKS: Readonly<Record<ProjectileShape, Look>> = {
     // Only thickened, so that the halo of a long shape does not stick out far at its ends.
     1.1,
   ),
+  banana: createBananaLook(),
   beam: createLook(
     new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_LENGTH, 6).rotateX(Math.PI / 2),
     1.1,
@@ -84,6 +91,8 @@ export class Projectile {
   readonly hitPoint = new THREE.Vector3();
   /** Seconds until it leaves the next particle behind, if the weapon has a trail. */
   trailCooldown = 0;
+  /** On its way back to the player, see `ReturnFlight`. */
+  isReturning = false;
   alive = false;
 
   // Emissive, so shots glow in their own color from every angle.
@@ -102,9 +111,15 @@ export class Projectile {
   private readonly terrain: Terrain;
   /** Units the projectile sinks per unit of flight. */
   private descent = 0;
-  /** Above the ground. */
-  private launchHeight = 0;
+  /** Above the ground: where it was launched, or where it is on the way back. */
+  private height = 0;
   private travelled = 0;
+  /** Units per second squared. Only those that come back are slowed down. */
+  private deceleration = 0;
+  /** Angle between the flight and the straight way back, at its beginning. */
+  private swing = 0;
+  /** Distance to the player at the beginning of the way back. */
+  private returnDistance = 0;
 
   constructor(weapon: ProjectileWeapon, terrain: Terrain) {
     this.weapon = weapon;
@@ -119,15 +134,58 @@ export class Projectile {
     return this.mesh.position;
   }
 
+  /** Whether it has flown as far as it can. */
+  get isSpent(): boolean {
+    return this.remainingRange <= 0 || this.speed <= 0;
+  }
+
   /**
-   * Flies on along `direction`, sinking to the height of a shot from the ground. It follows the
-   * hills, because the player does not aim and could not avoid shooting into them.
+   * Flies on along `direction` for `dt` seconds, sinking to the height of a shot from the ground.
+   * It follows the hills, because the player does not aim and could not avoid shooting into them.
+   * Returns the distance covered.
    */
-  advance(distance: number): void {
-    this.position.addScaledVector(this.direction, distance);
+  advance(dt: number): number {
+    const distance = this.changeSpeed(-this.deceleration, dt);
+    this.remainingRange -= distance;
     this.travelled += distance;
-    this.position.y = this.heightBefore(0);
-    this.mesh.rotation.y += distance * (this.weapon.spin ?? 0);
+    this.position.addScaledVector(this.direction, distance);
+    this.settle(dt);
+    return distance;
+  }
+
+  /** From now on it comes back, and can hit everyone again. */
+  turnBack(home: Readonly<THREE.Vector3>): void {
+    this.isReturning = true;
+    this.speed = 0;
+    this.height = Math.max(FLIGHT_HEIGHT, this.height - this.descent * this.travelled);
+    this.descent = 0;
+    this.returnDistance = this.distanceTo(home);
+    this.hitEnemies.length = 0;
+  }
+
+  /**
+   * Like `advance`, but toward `home`, which can move. Gets faster without a limit, so that it
+   * always catches up, and swings back in from the side.
+   */
+  flyBack(dt: number, home: Readonly<THREE.Vector3>): number {
+    const remaining = this.distanceTo(home);
+    if (remaining < MIN_DISTANCE) {
+      return 0;
+    }
+    const distance = Math.min(remaining, this.changeSpeed(this.deceleration, dt));
+    const swing = this.swing * Math.min(1, remaining / this.returnDistance);
+    this.direction.subVectors(home, this.position).setY(0).normalize().applyAxisAngle(UP, swing);
+    this.position.addScaledVector(this.direction, distance);
+    // Climbs up to a player on a platform.
+    const homeHeight = home.y - this.terrain.getHeightAt(home.x, home.z);
+    this.height += (homeHeight - this.height) * (distance / remaining);
+    this.settle(dt);
+    return distance;
+  }
+
+  /** On the ground plane. */
+  distanceTo({ x, z }: Readonly<THREE.Vector3>): number {
+    return Math.hypot(this.position.x - x, this.position.z - z);
   }
 
   /** The Y it had `distance` units ago. */
@@ -139,7 +197,7 @@ export class Projectile {
     );
     return (
       ground +
-      Math.max(FLIGHT_HEIGHT, this.launchHeight - this.descent * (this.travelled - distance))
+      Math.max(FLIGHT_HEIGHT, this.height - this.descent * (this.travelled - distance))
     );
   }
 
@@ -155,6 +213,7 @@ export class Projectile {
     angle: number,
   ): void {
     this.weapon = weapon;
+    this.isReturning = false;
     this.scale = stats.areaSize;
     this.mesh.scale.setScalar(this.scale);
     this.radius = (weapon.projectileRadius ?? PROJECTILE_RADIUS) * this.scale;
@@ -162,12 +221,19 @@ export class Projectile {
     this.damage = stats.hitDamage;
     this.critChance = stats.critChance;
     this.remainingRange = stats.range;
+    // Brings it to a stop right at the end of its range.
+    this.deceleration = weapon.returnFlight ? this.speed ** 2 / (2 * stats.range) : 0;
+    // Outward on both sides of a fan.
+    this.swing = (weapon.returnFlight?.swing ?? 0) * (angle < 0 ? -1 : 1);
     this.remainingPierces = weapon.piercing ?? 0;
     this.hitEnemies.length = 0;
     this.trailCooldown = 0;
-    const { geometry, halo, emissiveIntensity, coreColor } = LOOKS[weapon.projectileShape];
+    const { geometry, halo, materials, emissiveIntensity, coreColor } =
+      LOOKS[weapon.projectileShape];
     this.mesh.geometry = geometry;
+    this.mesh.material = materials?.core ?? this.material;
     this.halo.geometry = halo;
+    this.halo.material = materials?.halo ?? this.haloMaterial;
     this.material.color.set(coreColor ?? weapon.color);
     // Intensity alone would change nothing for a pure color, whose channels are already
     // either 0 or at their maximum.
@@ -175,23 +241,41 @@ export class Projectile {
     this.material.emissiveIntensity = emissiveIntensity;
     this.haloMaterial.color.set(weapon.color);
     this.position.copy(origin);
-    this.launchHeight = origin.y - this.terrain.getHeightAt(origin.x, origin.z);
+    this.height = origin.y - this.terrain.getHeightAt(origin.x, origin.z);
     this.travelled = 0;
     this.direction.subVectors(target, origin).setY(0);
     const distance = this.direction.length();
     // A shot from the air or a platform must be down at the target, or it would seem to miss it.
     // Straight below there is no distance, but it still has to come down.
     this.descent =
-      Math.max(0, this.launchHeight - FLIGHT_HEIGHT) / Math.max(distance, MIN_DISTANCE);
+      Math.max(0, this.height - FLIGHT_HEIGHT) / Math.max(distance, MIN_DISTANCE);
     this.direction.normalize().applyAxisAngle(UP, angle);
     this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
     this.alive = true;
   }
 
-  /** The geometries are shared, so only the materials are released. */
+  /** The geometries are shared, so only its own materials are released. */
   dispose(): void {
     this.material.dispose();
     this.haloMaterial.dispose();
+  }
+
+  /**
+   * Returns the distance covered meanwhile. The mean of both speeds makes a flight equally long at
+   * every frame rate.
+   */
+  private changeSpeed(acceleration: number, dt: number): number {
+    const previousSpeed = this.speed;
+    this.speed += acceleration * dt;
+    return Math.max(0, ((previousSpeed + this.speed) / 2) * dt);
+  }
+
+  /** Puts it at its height above the ground, and turns it. */
+  private settle(dt: number): void {
+    const { projectileSpeed, spin = 0 } = this.weapon;
+    this.position.y = this.heightBefore(0);
+    // Not by the distance, or a boomerang would stand still where it turns back.
+    this.mesh.rotation.y += projectileSpeed * spin * dt;
   }
 }
 
@@ -201,6 +285,21 @@ function createLook(geometry: THREE.BufferGeometry, lengthScale: number): Look {
     geometry,
     halo: geometry.clone().scale(PROJECTILE_HALO_SCALE, PROJECTILE_HALO_SCALE, lengthScale),
     emissiveIntensity: PROJECTILE_EMISSIVE_INTENSITY,
+  };
+}
+
+/** Drawn like the characters, with an outline instead of a halo. */
+function createBananaLook(): Look {
+  const banana = createBanana();
+  // Lies flat, but tilted against the axis of the spin, or the camera would hardly see it turn.
+  banana.rotation.x = Math.PI / 2 - 0.3;
+  banana.scale.setScalar(BANANA_LENGTH);
+  const { geometry, material } = mergeParts(new THREE.Group().add(banana));
+  return {
+    geometry,
+    halo: geometry,
+    emissiveIntensity: 0,
+    materials: { core: material, halo: createOutlineMaterial() },
   };
 }
 

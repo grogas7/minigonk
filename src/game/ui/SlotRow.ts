@@ -1,4 +1,6 @@
+import type { IconId } from '../data/icons';
 import { createElement } from './createElement';
+import { createIcon } from './createIcon';
 
 type Slot = { readonly element: HTMLDivElement; readonly count: HTMLSpanElement };
 
@@ -8,11 +10,12 @@ export class SlotRow {
   private readonly slots = new Map<string, Slot>();
 
   /** Adds the slot if it is missing. Returns it, for its color. */
-  show(id: string, icon: string, count: string): HTMLDivElement {
+  show(id: string, icon: IconId, count: string): HTMLDivElement {
     let slot = this.slots.get(id);
     if (!slot) {
       const countLabel = createElement('span', 'slot__count');
-      slot = { element: createElement('div', 'slot', icon, countLabel), count: countLabel };
+      const element = createElement('div', 'slot icon-box', createIcon(icon), countLabel);
+      slot = { element, count: countLabel };
       this.slots.set(id, slot);
       this.element.append(slot.element);
     }

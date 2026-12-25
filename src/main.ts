@@ -41,6 +41,7 @@ import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
 import { PickupSystem } from './game/systems/PickupSystem';
+import { ProgressionSystem } from './game/systems/ProgressionSystem';
 import { ProjectileSystem } from './game/systems/ProjectileSystem';
 import { SkillSystem } from './game/systems/SkillSystem';
 import { SpawnSystem } from './game/systems/SpawnSystem';
@@ -52,6 +53,7 @@ import { DamageNumbers } from './game/ui/DamageNumbers';
 import { FpsCounter } from './game/ui/FpsCounter';
 import { GameOverScreen } from './game/ui/GameOverScreen';
 import { Hud } from './game/ui/Hud';
+import { installFrames } from './game/ui/installFrames';
 import { LoadingScreen } from './game/ui/LoadingScreen';
 import { MetaShopScreen } from './game/ui/MetaShopScreen';
 import { PauseScreen } from './game/ui/PauseScreen';
@@ -73,6 +75,7 @@ const assets = new AssetLoader();
 const uiEvents = new EventBus<UiEvents>();
 uiEvents.on('ui:click', () => audio.play('ui_click'));
 uiEvents.on('ui:purchase', () => audio.play('ui_purchase'));
+uiEvents.on('ui:banish', () => audio.play('ui_banish'));
 
 const toggleMute = (): void => {
   audio.toggleMute();
@@ -102,6 +105,11 @@ const connectRunSounds = (
   stats: Readonly<Pick<StatsSystem, 'streak'>>,
 ): void => {
   events.on('projectile:fired', ({ weapon }) => audio.play(weapon.fireSound));
+  events.on('projectile:caught', ({ weapon: { returnFlight } }) => {
+    if (returnFlight) {
+      audio.play(returnFlight.catchSound);
+    }
+  });
   events.on('weapon:impact', ({ weapon }) => audio.play(weapon.impactSound));
   events.on('damage:dealt', ({ isBoss, isCrit }) => {
     // On top of the impact.
@@ -218,6 +226,7 @@ const startRun = (character: CharacterDefinition): void => {
   );
   const projectileSystem = new ProjectileSystem(
     game.scene,
+    player,
     spawnSystem.enemies,
     events,
     arena.terrain,
@@ -262,14 +271,13 @@ const startRun = (character: CharacterDefinition): void => {
   const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
 
   const hud = new Hud(events, player, player, statsSystem, player, skillSystem);
-  // Driven by events, so it is not an updater.
-  const upgradeScreen = new UpgradeScreen(events, game, stats, {
-    isAvailable: (upgrade) => player.canTakeUpgrade(upgrade),
-    onSelect: (upgrade) => {
-      uiEvents.emit('ui:click', undefined);
-      player.applyUpgrade(upgrade);
-    },
-    onEvolutionConfirmed: () => uiEvents.emit('ui:click', undefined),
+  // Both are driven by events and clicks, so they are not updaters.
+  const progressionSystem = new ProgressionSystem(player, statsSystem);
+  const upgradeScreen = new UpgradeScreen(events, uiEvents, game, stats, progressionSystem, {
+    onDraw: () => progressionSystem.drawOffers(),
+    onSelect: (upgrade) => player.applyUpgrade(upgrade),
+    onReroll: () => progressionSystem.reroll(),
+    onBanish: (upgrade) => progressionSystem.banish(upgrade),
     onClose: () => pointerLock.lock(),
   });
   const fpsCounter = new FpsCounter();
@@ -391,6 +399,7 @@ const startRun = (character: CharacterDefinition): void => {
   audio.playMusic();
 };
 
+installFrames();
 const loadingScreen = new LoadingScreen();
 void Promise.all([audio.preload(), assets.preload()]).then(() => {
   loadingScreen.dispose();

@@ -13,6 +13,7 @@ import type {
 } from '../entities/GameEvents';
 import { ComboPopup } from './ComboPopup';
 import { createElement } from './createElement';
+import { createIcon } from './createIcon';
 import { formatTime } from './formatTime';
 import { SkillIndicator } from './SkillIndicator';
 import { SlotRow } from './SlotRow';
@@ -28,15 +29,21 @@ export class Hud {
   private readonly healthFill = createElement('div', 'bar__fill');
   private readonly healthLabel = createElement('div', 'bar__label');
   private readonly xpFill = createElement('div', 'bar__fill');
-  private readonly levelLabel = createElement('div', 'chip chip--level');
-  private readonly weaponLabel = createElement('div', 'chip');
+  private readonly levelLabel = createElement('div', 'hud__level');
+  private readonly weaponLabel = createElement('div', 'icon-text');
   private readonly timerLabel = createElement('div', 'hud__timer');
-  private readonly killsLabel = createElement('div', 'chip chip--kills');
+  private readonly kills = createElement('span', '');
+  private readonly killsLabel = createElement(
+    'div',
+    'icon-text hud__kills',
+    this.kills,
+    createIcon('skull'),
+  );
   private killPulseIndex: 0 | 1 = 0;
   private shownKills = 0;
   /** The kills up to the latest pulse. */
   private pulsedKills = 0;
-  private readonly coinsLabel = createElement('div', 'chip chip--coins');
+  private readonly coins = createElement('span', '');
   /** The tomes and items of the run. */
   private readonly tomes = new SlotRow();
   private readonly items = new SlotRow();
@@ -61,10 +68,16 @@ export class Hud {
         'div',
         'hud__status',
         createElement('div', 'bar bar--health', this.healthFill, this.healthLabel),
-        createElement('div', 'hud__chips', this.levelLabel, this.weaponLabel),
+        this.levelLabel,
+        this.weaponLabel,
       ),
       this.timerLabel,
-      createElement('div', 'hud__score', this.killsLabel, this.coinsLabel),
+      createElement(
+        'div',
+        'hud__score',
+        this.killsLabel,
+        createElement('div', 'icon-text icon-text--gold', this.coins, createIcon('coin')),
+      ),
       createElement('div', 'hud__collection', this.tomes.element, this.items.element),
       this.skillIndicator.element,
       this.toasts.element,
@@ -114,18 +127,18 @@ export class Hud {
 
   private readonly showProgress = ({ level, xp, xpToNext }: PlayerProgress): void => {
     fillBar(this.xpFill, xp / xpToNext);
-    this.levelLabel.textContent = `Lv ${level}`;
+    this.levelLabel.textContent = `LVL ${level}`;
   };
 
   private readonly showWeapon = ({ weapon }: PlayerWeapon): void => {
-    this.weaponLabel.textContent = `${weapon.icon} ${weapon.name}`;
+    this.weaponLabel.replaceChildren(createIcon(weapon.icon), weapon.name);
   };
 
   private readonly showStats = ({ survivalTime, kills, coins }: GameStats): void => {
     this.timerLabel.textContent = formatTime(survivalTime);
-    this.killsLabel.textContent = `💀 ${kills}`;
+    this.kills.textContent = `${kills}`;
     this.shownKills = kills;
-    this.coinsLabel.textContent = `🪙 ${coins}`;
+    this.coins.textContent = `${coins}`;
   };
 
   /** Once per frame: two switches of the animation would cancel each other out. */

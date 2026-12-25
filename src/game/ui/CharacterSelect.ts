@@ -3,6 +3,8 @@ import type { CharacterDefinition } from '../data/characters';
 import type { StatId } from '../data/upgrades';
 import { fadeOut, playPick } from './animations';
 import { createButton, createElement } from './createElement';
+import { createIconBox } from './createIcon';
+import { createWindow } from './createWindow';
 import { createStatList } from './statLines';
 import { toCssColor } from './toCssColor';
 import './menus.css';
@@ -17,7 +19,7 @@ const SHOWN_STATS: readonly StatId[] = [
 ];
 
 export type CharacterSelectCallbacks = {
-  /** At once, while the chosen card still shines. */
+  /** At once, while the chosen card still blinks. */
   readonly onPick: () => void;
   readonly onSelect: (character: CharacterDefinition) => void;
 };
@@ -34,8 +36,10 @@ export class CharacterSelect {
     this.element = createElement(
       'div',
       'screen screen--menu',
-      createElement('h1', 'title', 'Karakterini Seç'),
-      createElement('div', 'character-cards', ...cards),
+      createWindow('window--characters', {
+        title: 'KARAKTERİNİ SEÇ',
+        body: [createElement('div', 'character-cards', ...cards)],
+      }),
     );
     document.body.append(this.element);
   }
@@ -59,11 +63,12 @@ export class CharacterSelect {
     const card = createButton(
       'card card--interactive character-card',
       () => this.select(character, card),
-      createElement('span', 'card__icon', icon),
       createElement('span', 'card__name', name),
+      createIconBox(icon),
       createElement('span', 'card__description', description),
       createStatList(SHOWN_STATS, new PlayerStats(character)),
-      createElement('span', 'card__action', 'Seç'),
+      // Only looks like a button, because the whole card is one.
+      createElement('span', 'button button--green', 'SEÇ'),
     );
     card.setAttribute('aria-label', `Seç: ${name}`);
     card.style.setProperty('--index', `${index}`);

@@ -33,6 +33,7 @@ export class MetaProgress {
     }
   }
 
+  /** A negative amount takes back coins that were banked before. */
   addCoins(amount: number): void {
     this.totalCoins += amount;
     this.save();

@@ -10,8 +10,9 @@ import type { DamageDealt, GameEvents } from '../entities/GameEvents';
 const ENEMY_DAMAGE_COLOR = '#fff';
 const CRIT_DAMAGE_COLOR = '#fc3';
 const PLAYER_DAMAGE_COLOR = '#f33';
-const FONT_SIZE = '20px';
-const CRIT_FONT_SIZE = '40px';
+/** Multiples of the size at which the pixel font is sharp. */
+const FONT_SIZE = '32px';
+const CRIT_FONT_SIZE = '48px';
 
 // Identical animations: switching between them restarts a reused element without
 // forcing a reflow.
@@ -133,8 +134,8 @@ function createDamageNumber(): DamageNumber {
 
   const label = document.createElement('div');
   label.style.cssText =
-    'position:absolute;white-space:nowrap;font:800 20px var(--font);' +
-    'text-shadow:0 0 3px #000,0 1px 2px #000;' +
+    'position:absolute;white-space:nowrap;font:700 32px/1 var(--font);' +
+    'text-shadow:var(--outline);' +
     `animation:${DAMAGE_NUMBER_LIFETIME}s ease-out forwards;`;
   anchor.append(label);
 

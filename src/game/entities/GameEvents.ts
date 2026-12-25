@@ -3,6 +3,7 @@ import type { CameraShake } from '../data/effects';
 import type { ItemDefinition } from '../data/items';
 import type { SkillDefinition } from '../data/skills';
 import type { TomeDefinition } from '../data/tomes';
+import type { UpgradeDefinition } from '../data/upgrades';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { WeaponDefinition } from '../data/weapons';
 import type { Enemy } from './Enemy';
@@ -80,6 +81,19 @@ export type StreakReached = {
   readonly streak: number;
 };
 
+/** What a level-up offers, and what the player can do about it. */
+export type OfferStatus = {
+  readonly offers: readonly UpgradeDefinition[];
+  /** Of this run, to pay for other offers. */
+  readonly coins: number;
+  readonly rerollCost: number;
+  /** Whether the player can afford it, and anything else could be offered. */
+  readonly canReroll: boolean;
+  /** How many offers can still be removed from this run. */
+  readonly banishesLeft: number;
+  readonly canBanish: boolean;
+};
+
 /** The skill at hand, if any. */
 export type SkillStatus = {
   readonly skill: SkillDefinition | null;
@@ -126,6 +140,8 @@ export type GameEvents = {
   'player:upgraded': PlayerHealth & PlayerWeapon;
   /** Follows from a level-up, whose choice it replaces. */
   'player:evolve': PlayerEvolution;
+  /** Back in the hand of the player, see `ReturnFlight`. */
+  'projectile:caught': ProjectileFired;
   'projectile:fired': ProjectileFired;
   /** Replaces the skill that the player had before. */
   'skill:acquired': SkillDefinition;

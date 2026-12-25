@@ -12,6 +12,7 @@ export type ModelId =
   | 'dagger'
   | 'crossbow'
   | 'blaster'
+  | 'banana'
   | 'rock'
   | 'tree'
   | 'pine'
@@ -25,7 +26,7 @@ export type ModelId =
   | 'cliffBoulder';
 
 /** Shapes without a model file; see `core/createOrnament`. */
-export type OrnamentId = 'crown' | 'halo';
+export type OrnamentId = 'banana' | 'crown' | 'halo';
 
 /** Where something sits on a bone, in the units of the skeleton. */
 export type Mount = {
@@ -67,7 +68,8 @@ export type DeathClip = ClipCut & {
 };
 
 export type ModelDefinition = {
-  readonly file: string; // Relative to `public/`.
+  /** Relative to `public/`. Without one, the model is made of its attachments alone. */
+  readonly file?: string;
   /**
    * The axis along which the model is scaled to `size`, and then centered and put on the ground.
    * Without it, `size` is a factor on the size in the file, whose origin is kept. That way,
@@ -260,6 +262,11 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     fitAxis: 'z',
     size: 0.95,
     grip: { position: [0.12, -0.16, 0], rotation: [0, -Math.PI / 2, 0] },
+  },
+  banana: {
+    isToon: true,
+    size: 1,
+    attachments: [{ source: { ornament: 'banana' }, position: [0, 0.35, 0], scale: 0.85 }],
   },
   // The props and cliffs come in bright turquoise, which would not fit the dark arena.
   rock: {

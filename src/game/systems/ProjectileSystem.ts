@@ -3,10 +3,11 @@ import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
 import type { Terrain } from '../core/Terrain';
 import { WEAPON_TRAIL_INTERVAL } from '../data/effects';
-import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
+import { CATCH_DISTANCE, PROJECTILE_HIT_HEIGHT } from '../data/weapons';
 import type { ExplosionDefinition, ProjectileWeapon } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
+import type { Player } from '../entities/Player';
 import { Projectile } from '../entities/Projectile';
 import { forEachEnemyWithin, hitEnemy } from './weaponHits';
 
@@ -18,6 +19,7 @@ const MAX_DT = 1 / 30;
  */
 export class ProjectileSystem {
   private readonly scene: THREE.Scene;
+  private readonly player: Player;
   private readonly enemies: readonly Enemy[];
   private readonly events: EventBus<GameEvents>;
   private readonly terrain: Terrain;
@@ -26,11 +28,13 @@ export class ProjectileSystem {
 
   constructor(
     scene: THREE.Scene,
+    player: Player,
     enemies: readonly Enemy[],
     events: EventBus<GameEvents>,
     terrain: Terrain,
   ) {
     this.scene = scene;
+    this.player = player;
     this.enemies = enemies;
     this.events = events;
     this.terrain = terrain;
@@ -59,14 +63,13 @@ export class ProjectileSystem {
       if (!projectile) {
         continue;
       }
-      const step = projectile.speed * clampedDt;
-      projectile.advance(step);
-      projectile.remainingRange -= step;
-
+      const step = projectile.isReturning
+        ? projectile.flyBack(clampedDt, this.player.position)
+        : projectile.advance(clampedDt);
       this.leaveTrail(projectile, clampedDt);
       this.applyHits(projectile, step);
-      if (projectile.remainingRange <= 0) {
-        this.despawn(projectile);
+      if (projectile.alive) {
+        this.endFlight(projectile);
       }
     }
   }
@@ -74,6 +77,23 @@ export class ProjectileSystem {
   dispose(): void {
     for (const projectile of [...this.active, ...this.pool]) {
       projectile.dispose();
+    }
+  }
+
+  /** Removes a projectile that has flown far enough, or sends it back to the player. */
+  private endFlight(projectile: Projectile): void {
+    const { position } = this.player;
+    if (projectile.isReturning) {
+      if (projectile.distanceTo(position) < CATCH_DISTANCE) {
+        this.events.emit('projectile:caught', projectile);
+        this.despawn(projectile);
+      }
+    } else if (projectile.isSpent) {
+      if (projectile.weapon.returnFlight) {
+        projectile.turnBack(position);
+      } else {
+        this.despawn(projectile);
+      }
     }
   }
 

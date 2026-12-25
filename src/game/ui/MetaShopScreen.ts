@@ -3,7 +3,9 @@ import { metaUpgradeCost } from '../data/metaUpgrades';
 import type { MetaUpgradeDefinition } from '../data/metaUpgrades';
 import { playFlash } from './animations';
 import { createButton, createElement } from './createElement';
+import { createIcon, createIconBox } from './createIcon';
 import { createLevelPips } from './createLevelPips';
+import { createWindow } from './createWindow';
 import './menus.css';
 
 type MetaProgressView = Readonly<Pick<MetaProgress, 'totalCoins' | 'getUpgradeLevel'>>;
@@ -11,7 +13,7 @@ type MetaProgressView = Readonly<Pick<MetaProgress, 'totalCoins' | 'getUpgradeLe
 /** Sells permanent upgrades between runs; removes itself once the player continues. */
 export class MetaShopScreen {
   private readonly element: HTMLDivElement;
-  private readonly coinsLabel = createElement('p', 'coins');
+  private readonly coinsLabel = createElement('span', '');
   private readonly meta: MetaProgressView;
   private readonly onPurchase: (upgrade: MetaUpgradeDefinition) => void;
   private readonly cardUpdaters: (() => void)[] = [];
@@ -28,29 +30,34 @@ export class MetaShopScreen {
     this.element = createElement(
       'div',
       'screen screen--menu',
-      createElement('h1', 'title', 'Kalıcı Yükseltmeler'),
-      this.coinsLabel,
-      createElement(
-        'div',
-        'shop-cards',
-        ...upgrades.map((upgrade, index) => this.createCard(upgrade, index)),
-      ),
-      createButton(
-        'button button--primary',
-        () => {
-          this.element.remove();
-          onStart();
-        },
-        'Başla',
-      ),
-      createButton('button corner-button', onOpenSettings, '⚙️ Ayarlar'),
+      createWindow('window--shop', {
+        title: 'KALICI YÜKSELTMELER',
+        aside: createElement(
+          'span',
+          'icon-text icon-text--gold',
+          createIcon('coin'),
+          this.coinsLabel,
+        ),
+        body: upgrades.map((upgrade, index) => this.createCard(upgrade, index)),
+        footer: [
+          createButton('button', onOpenSettings, 'AYARLAR'),
+          createButton(
+            'button button--green',
+            () => {
+              this.element.remove();
+              onStart();
+            },
+            'BAŞLA',
+          ),
+        ],
+      }),
     );
     document.body.append(this.element);
     this.refresh();
   }
 
   private refresh(): void {
-    this.coinsLabel.textContent = `🪙 ${this.meta.totalCoins}`;
+    this.coinsLabel.textContent = `${this.meta.totalCoins}`;
     for (const updateCard of this.cardUpdaters) {
       updateCard();
     }
@@ -59,8 +66,9 @@ export class MetaShopScreen {
   private createCard(upgrade: MetaUpgradeDefinition, index: number): HTMLDivElement {
     const { id, name, icon, description, maxLevel } = upgrade;
     const level = createElement('div', 'shop-card__level');
+    const price = createElement('span', 'icon-text');
     const button = createButton(
-      'button button--gold shop-card__buy',
+      'button button--gold',
       () => {
         const previousLevel = this.meta.getUpgradeLevel(id);
         this.onPurchase(upgrade);
@@ -70,12 +78,13 @@ export class MetaShopScreen {
           playFlash(card);
         }
       },
+      price,
     );
     button.setAttribute('aria-label', `Al: ${name}`);
     const card = createElement(
       'div',
       'card shop-card',
-      createElement('span', 'card__icon', icon),
+      createIconBox(icon),
       createElement(
         'div',
         'shop-card__text',
@@ -95,7 +104,7 @@ export class MetaShopScreen {
         `Seviye ${currentLevel}/${maxLevel}`,
         createLevelPips(currentLevel, maxLevel),
       );
-      button.textContent = isMaxedOut ? 'Maks.' : `🪙 ${cost}`;
+      price.replaceChildren(...(isMaxedOut ? ['MAKS.'] : [createIcon('coin'), `${cost}`]));
       button.disabled = isMaxedOut || cost > this.meta.totalCoins;
     });
     return card;

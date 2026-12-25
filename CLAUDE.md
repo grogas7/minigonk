@@ -9,6 +9,7 @@ Stack: Vite, TypeScript (strict), Three.js. No game engine or UI framework.
 - `npm run typecheck`: type check only
 - `npm run build`: type check and production build into `dist/`
 - `npm run preview`: serve the production build
+- `npm run font`: build the pixel font in `public/fonts/` from `tools/glyphs.txt`
 
 ## Project rules
 
@@ -60,7 +61,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `LodSystem` | Detail of the props by their distance from the camera, and the area with shadows | Landed (runs after the camera; distances in `PROP_LOD` and `SHADOW_DISTANCE` in `data/graphics.ts`) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; makes an aura pulse instead of firing; also evolves the weapon on level-ups) |
 | `AuraSystem` | Damage and visible field of an aura | Landed (`WeaponSystem` calls `pulse()`; updated after `BoundarySystem`, so that the field does not trail the player; applies damage until `CombatSystem` lands) |
-| `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing and explosions, detects enemy hits and applies damage until `CombatSystem` lands) |
+| `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, explosions and boomerangs, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted`, and `enemy:spent` for those used up by their hit; applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, weapon impacts, evolutions, chests and skills, and the trails of dashes and weapons | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
@@ -70,8 +71,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`, and those that elites leave for lucky players; owns them and counts the items) |
 | `SkillSystem` | The active skill: rewards, key press, cooldown, timed effects | Landed (one skill at a time; runs before `EnemyAISystem`, whose `speedMultiplier` it sets; implements the `SkillContext` of `data/skills.ts`) |
-| `StatsSystem` | Run statistics: survival time, kills, kill streak, level, coins; banks the coins on every kill | Landed (values of the streak in `data/streaks.ts`; emits `streak:reached`) |
-| `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
+| `StatsSystem` | Run statistics: survival time, kills, kill streak, level, coins; banks the coins on every kill | Landed (values of the streak in `data/streaks.ts`; emits `streak:reached`; `spendCoins()` pays with the coins of the run) |
+| `ProgressionSystem` | XP, levels, upgrade choices | Landed for the upgrade choices (see Level-up offers; not an updater); XP and levels still live in `Player.gainXp` |
 
 ## Spatial hash
 
@@ -107,9 +108,12 @@ One file per system in `src/game/systems/`. Update the status as they land.
   are in `attackClips` in `data/models.ts`, for all characters, because they can hold any weapon.
   `WeaponSystem` calls `Player.attack()` once per shot, and for an aura once per pulse that hits.
 - Every character starts with a weapon of their own: Aura, Firestaff or Shuriken. No upgrade leads
-  back to these, and they have no evolutions yet.
+  back to these. They have no evolutions yet, and neither has the Bananarang.
 - A projectile with an `explosion` ends at the first enemy and deals no damage of its own: everyone
   within the radius, including that enemy, takes the weapon's damage times `damageMultiplier`.
+- A projectile with a `returnFlight` is a boomerang, such as the Bananarang. It slows down until it
+  stops at the end of its range, comes back to wherever the player is by then, and can hit everyone
+  once on each way. It gets faster without a limit, so nobody can outrun it.
 - Auras and explosions ignore the height, like the bomb skill. All of them use
   `forEachEnemyWithin()` in `systems/weaponHits.ts`.
 - To add a weapon, give it a `model` to hold, an `impact` (`ImpactEffect` in `data/effects.ts`),
@@ -128,22 +132,34 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 - `data/tomes.ts` has the ten tomes that level-ups offer, next to the weapons in `data/upgrades.ts`.
   `UpgradeDefinition` is a union over `kind`: `tome`, `weapon` and `bonus`.
-- `PlayerStats.tomeLevel()` counts them. At `maxLevel` a tome is no longer offered, and once nothing
-  is left, `LAST_RESORT` is, because a level-up without a card could not be closed.
+- `PlayerStats.tomeLevel()` counts them. At `maxLevel` a tome is no longer offered.
 - Set `needsProjectiles` for tomes that do nothing for an aura; they are then not offered.
-- The cards compare the stats with a `PlayerStats.copy()` that has taken the upgrade, so the values
+- The offers compare the stats with a `PlayerStats.copy()` that has taken the upgrade, so the values
   are always the real ones. `shownStats` names them; `ui/statLines.ts` has their labels and formats.
 - `armor` adds up and applies on top of the `damageTaken` of the items: use `damageReduction`.
 - `luck` is the chance of an elite to leave a chest, and makes rare and epic items more likely.
 - To add a tome, extend `TomeId` and `TOMES`. A new kind of effect needs a field in `UpgradableStats`
   and `PlayerStats`, the system that reads it, and a `StatId` with its line.
 
+## Level-up offers
+
+- `systems/ProgressionSystem` picks the offers, and `ui/UpgradeScreen` only shows its `OfferStatus`
+  and calls it back. The values are in `data/upgrades.ts`.
+- Every choice, skip and evolution uses up one level. With several levels at once, the next offers
+  follow.
+- A reroll costs coins of the current run, and more with every further one. It brings other offers
+  than those on screen, as long as there are enough. `StatsSystem.spendCoins()` takes the coins back
+  from the bank as well, but never what earlier runs have saved.
+- After a click on "YOK ET", the next offer that is clicked is removed for the rest of the run, and
+  another one takes its place. The player can do that `BANISH_COUNT` times.
+- Once nothing is left, `LAST_RESORT` is offered. It can be neither removed nor rerolled.
+
 ## Weapon evolutions
 
 - `data/weaponEvolutions.ts` lists which weapon evolves into which, and the tome and its level
   that this takes. The evolved weapons are in `data/weapons.ts`, but have no unlock upgrade.
 - On `player:levelup`, `WeaponSystem` evolves the weapon if it can and `Player` emits
-  `player:evolve`. `ui/UpgradeScreen` then shows the evolution instead of that level's choice.
+  `player:evolve`. `ui/UpgradeScreen` then shows the evolution instead of that level's offers.
 - Upgrades carry over to the evolved weapon, as they do for every weapon change.
 - Every evolution happens once per run, and its base weapon is not offered again afterwards.
 
@@ -187,15 +203,30 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 ## Look of the UI
 
-- Plain CSS next to the screens: `ui/theme.css` has the colors, screens, buttons, cards and lists that
-  all of them share, and `main.ts` imports it first, because the others build on it. `upgradeScreen.css`,
-  `menus.css` and `hud.css` are imported by the files that use them.
-- Animate and transition only `transform` and `opacity`. A glow is drawn once on a pseudo-element
-  that fades in, and bars move their fill with `translateX`, not with a width.
-- `backdrop-filter` is only for screens that pause the game, never for the HUD.
+- The interface looks like an old role-playing game: dark panels in double frames with studs in their
+  corners, hard shadows, pixel icons and a pixel font. No round corners, blur, `backdrop-filter`, soft
+  gradients or emojis.
+- Every length is a multiple of `--px`, one pixel of the frames: 2 CSS pixels at 1080p, 1.5 in small
+  windows and 3 in very large ones. Text has one of the `--size-*`: in between, its pixels blur.
+- Plain CSS next to the screens: `ui/theme.css` has the colors, screens, windows, buttons, cards and
+  lists that all of them share, and `main.ts` imports it first, because the others build on it.
+  `upgradeScreen.css`, `menus.css` and `hud.css` are imported by the files that use them.
+- Every screen is a `createWindow()`: a title, the content and buttons, whose frames share a line.
+- `ui/installFrames.ts` has the drawings of the frames, buttons, brackets and the wall, one character
+  per pixel, and hands them to `theme.css` as variables for `border-image`.
+- `data/icons.ts` has the icons in the same way. Definitions name them by their `IconId`, and
+  `createIcon()` adds the outline. A tome is the common book with an emblem and a color of its own; to
+  reuse any other shape, replace its colors.
+- The font only has the characters of `tools/glyphs.txt`: the Turkish and English letters, digits,
+  punctuation and arrows. Draw what is missing there and run `npm run font`, or the browser takes
+  another font for it. The bold font follows from the regular one.
+- Write titles and buttons in capitals. `text-transform` would make "TEKLIF" out of "Teklif", because
+  the page is marked as English.
+- Animate and transition only `transform` and `opacity`, and in `steps()`. Bars move their fill with
+  `translateX`, not with a width.
 - An entrance uses `animation-fill-mode: backwards`: `both` would override the `transform` of a hover.
-- `.card` takes `--accent` and `--accent-2` for its colors and `--index` for its turn to come in: tomes
-  are blue and violet, weapons green, evolutions gold.
+- `.card` takes `--accent` and `--tint` for its colors and `--index` for its turn to come in: tomes are
+  green, weapons blue, evolutions gold, and everything is red while an offer is about to be removed.
 - `ui/animations.ts` has the animations that something waits for. `playPick()` runs before a screen
   goes on, but a choice takes effect at once. Guard against a second click, as `hasChosen` does.
 - Build elements with `createElement()` and `createButton()`, and hide them with `hidden`.
@@ -224,8 +255,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 ## Toon shading
 
-- Only the player, their weapons and the enemies have it, through `isToon` in `data/models.ts`.
-  The arena keeps its smooth light. The settings are `TOON` and `OUTLINE` in `data/graphics.ts`.
+- Only the player, their weapons and the enemies have it, through `isToon` in `data/models.ts`, and
+  bananas in flight. The arena keeps its smooth light. The settings are `TOON` and `OUTLINE` in
+  `data/graphics.ts`.
 - `core/ToonMaterial` is a `MeshToonMaterial` whose `gradientMap` has one pixel per step. It
   replaces the hemisphere light by an even one, whose gradient would blur the steps, and makes the
   sun stronger and whiter. With white at more than about 0.9 in total, bones glow in the bloom.
@@ -255,7 +287,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `core/AssetLoader` | Loads the glTF models once per page, scales them and hands out copies | Landed |
 | `core/mergeParts` | Turns a toon model with its attachments and textures into a single mesh | Landed |
 | `core/cutClips` | Cuts attacks, deaths and flinches out of the clips, once per clip | Landed |
-| `core/createOrnament` | Shapes without a file: the crown of the boss, the ring of the wand | Landed |
+| `core/createOrnament` | Shapes without a file: the crown of the boss, the ring of the wand, the banana | Landed |
 | `core/thinOut` | Removes triangles from the models that are drawn as a crowd | Landed |
 | `entities/AnimatedModel` | One entity's copy: own materials, animations per state, attacks, flinches | Landed |
 | `entities/HitFlash` | Hit flash on the materials of a model or a fallback shape | Landed |
@@ -264,7 +296,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `entities/EnemyBatch` | `InstancedMesh` for all motionless enemies of one type | Landed |
 
 - Files, sizes, clip names, attachments and grips are in `data/models.ts`. To add a model, extend
-  `ModelId` and `MODELS` and put the file in `public/models/`.
+  `ModelId` and `MODELS` and put the file in `public/models/`. Without a `file`, it is made of its
+  attachments, like the banana in the hand.
 - The characters, enemies and most weapons are from KayKit, in `public/models/kaykit/`. All its
   characters share one skeleton, so any clip of `kaykit-anims` fits any of them, and its
   weapons fit into the sockets of the hands as they are. Others need a `grip`.
@@ -388,7 +421,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
   exception is `ui/SettingsPanel`, which sets the volumes directly.
 - `play(id, pitch, volume)`: both factors are optional.
 - Run events live in `entities/GameEvents.ts` (one bus per run), menu events (`ui:click`,
-  `ui:purchase`, `ui:mutechanged`) in `ui/UiEvents.ts` (one bus for the page).
+  `ui:purchase`, `ui:banish`, `ui:mutechanged`) in `ui/UiEvents.ts` (one bus for the page).
 - Files, per-sound volume, throttling and default volumes are in `data/settings.ts`. To add a
   sound, extend `SoundId` and `SOUNDS`, put the file in `public/sounds/` and map its event.
 - Music loops during a run, stops on game over and restarts with the next run.
