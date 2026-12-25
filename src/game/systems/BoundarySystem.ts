@@ -1,13 +1,11 @@
 import type * as THREE from 'three';
-import { distanceToRect, levelAt } from '../core/Terrain';
+import { Outline } from '../core/Outline';
+import type { GroundPoint } from '../core/Outline';
+import { levelAt } from '../core/Terrain';
 import type { Rect, Surface, Terrain } from '../core/Terrain';
-import { ARENA_SIZE, PLATFORM_THICKNESS, RAMP_SLOPE } from '../data/arena';
-import {
-  ENEMY_DUCK_DISTANCE,
-  ENEMY_PROJECTILE_RADIUS,
-  ENEMY_RAMP_HEIGHT,
-  MIN_ENEMY_DUCK,
-} from '../data/enemies';
+import { ARENA_SIZE, PROP_GAP, RAMP_SLOPE } from '../data/arena';
+import type { PlatformDefinition } from '../data/arena';
+import { ENEMY_PROJECTILE_RADIUS, ENEMY_RAMP_HEIGHT } from '../data/enemies';
 import { FOOT_RADIUS, STEP_HEIGHT } from '../data/player';
 import type { Obstacle } from '../entities/ArenaProps';
 import type { Enemy } from '../entities/Enemy';
@@ -16,13 +14,35 @@ import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
 
 const MAX_DT = 1 / 30;
 
-/** What an enemy may have to walk around. */
-type EnemyBlocker = {
-  readonly surface: Surface;
-  /** Without the foot of a ramp, which enemies walk over. */
+/** A side of the arena: north is -Z and east is +X. */
+type Side = { readonly x: number; readonly z: number };
+
+/** Clockwise from north. */
+const SIDES: readonly Side[] = [
+  { x: 0, z: -1 },
+  { x: 1, z: 0 },
+  { x: 0, z: 1 },
+  { x: -1, z: 0 },
+];
+
+/** Something that sticks out of one side of a platform. */
+type Annex = {
   readonly rect: Rect;
-  /** Height of the room underneath the platform. */
-  readonly clearance: number;
+  readonly side: Side;
+  /** Its part of the outline, which has to touch the platform. */
+  readonly outlineRect: Rect;
+};
+
+/** What an enemy has to walk around: a platform with everything that belongs to it. */
+type EnemyBlocker = {
+  readonly platform: PlatformDefinition;
+  readonly rect: Rect;
+  readonly annexes: readonly Annex[];
+  /** Around all of it, or enemies would be caught in the corner between two parts. */
+  readonly outline: Outline;
+  /** Only for enemies wider than the first and up to the second limit. */
+  readonly minWidth: number;
+  readonly maxWidth: number;
 };
 
 /**
@@ -53,7 +73,7 @@ export class BoundarySystem {
     this.enemyProjectiles = enemyProjectiles;
     this.terrain = terrain;
     this.surfaces = terrain.surfaces;
-    this.enemyBlockers = terrain.surfaces.map(createEnemyBlocker);
+    this.enemyBlockers = createEnemyBlockers(terrain.surfaces);
   }
 
   update(dt: number): void {
@@ -68,7 +88,7 @@ export class BoundarySystem {
     this.stopProjectiles();
   }
 
-  /** The player cannot go below a platform, only on top of it. */
+  /** The player cannot go into a platform, only on top of it. */
   private keepOutOfPlatforms({ position, feet }: Player): void {
     for (const surface of this.surfaces) {
       if (levelAt(surface, position.x, position.z) > feet + STEP_HEIGHT) {
@@ -77,48 +97,58 @@ export class BoundarySystem {
     }
   }
 
-  /** Enemies duck below the platforms, and walk around the ramps and what is too low for them. */
+  /** Enemies never climb: they walk around the platforms and their ramps. */
   private walkAroundPlatforms(enemy: Enemy, dt: number): void {
-    const { position, radius, goal, height } = enemy;
-    enemy.duck = 1;
-    for (const { surface, rect, clearance } of this.enemyBlockers) {
-      const { rampDirection } = surface;
-      const duck = Math.min(1, clearance / height);
-      if (!rampDirection && duck >= MIN_ENEMY_DUCK) {
-        const distance = distanceToRect(rect, position.x, position.z) - radius;
-        const share = Math.min(1, Math.max(0, distance / ENEMY_DUCK_DISTANCE));
-        enemy.duck = Math.min(enemy.duck, duck + (1 - duck) * share);
+    const width = 2 * enemy.radius;
+    for (const blocker of this.enemyBlockers) {
+      if (width <= blocker.minWidth || width > blocker.maxWidth) {
         continue;
       }
-      if (!this.pushOut(position, radius, rect)) {
-        continue;
+      this.walkAround(enemy, blocker, blocker.rect, null, dt);
+      for (const { rect, side } of blocker.annexes) {
+        this.walkAround(enemy, blocker, rect, side, dt);
       }
-      const { push } = this;
-      const goalX = goal.x - position.x;
-      const goalZ = goal.z - position.z;
-      const goalDistance = Math.hypot(goalX, goalZ);
-      const outward = goalX * push.x + goalZ * push.z;
-      if (outward >= 0 || goalDistance === 0) {
-        continue;
-      }
-      if (
-        rampDirection &&
-        enemy.orbitedPlatform === surface.platform &&
-        push.x * rampDirection.x + push.z * rampDirection.z === 0
-      ) {
-        // The way around a ramp leads far off the circle, so it turns back instead.
-        enemy.orbitDirection *= -1;
-        continue;
-      }
-      // Spends the whole step on the shorter way around. Keeping the part of it toward the
-      // goal could cancel that out, and leave the enemy standing at the side.
-      const sideways = (goalZ * push.x - goalX * push.z) / goalDistance;
-      // Zero if both are at the same corner, where the goal is in sight.
-      const side = shorterWayAround(rect, position, goal) || Math.sign(sideways);
-      const slide = enemy.speed * dt * (side - sideways);
-      position.x -= push.z * slide;
-      position.z += push.x * slide;
     }
+  }
+
+  /** `annexSide` is where this part sticks out of the platform, or null for the platform. */
+  private walkAround(
+    enemy: Enemy,
+    { platform, outline }: EnemyBlocker,
+    rect: Rect,
+    annexSide: Side | null,
+    dt: number,
+  ): void {
+    const { position, radius, goal } = enemy;
+    if (!this.pushOut(position, radius, rect)) {
+      return;
+    }
+    const { push } = this;
+    const goalX = goal.x - position.x;
+    const goalZ = goal.z - position.z;
+    const goalDistance = Math.hypot(goalX, goalZ);
+    const outward = goalX * push.x + goalZ * push.z;
+    if (outward >= 0 || goalDistance === 0) {
+      return;
+    }
+    if (
+      annexSide &&
+      enemy.orbitedPlatform === platform &&
+      push.x * annexSide.x + push.z * annexSide.z === 0
+    ) {
+      // The way around it leads far off the circle, so the enemy turns back instead.
+      enemy.orbitDirection *= -1;
+      return;
+    }
+    // Spends the whole step on the shorter way around. Keeping the part of it toward the
+    // goal could cancel that out, and leave the enemy standing at the side.
+    const sideways = (goalZ * push.x - goalX * push.z) / goalDistance;
+    const way = outline.shorterWay(position, goal, radius);
+    // So close by, the goal is in sight.
+    const direction = Math.sign(Math.abs(way) > radius ? way : sideways);
+    const slide = enemy.speed * dt * (direction - sideways);
+    position.x -= push.z * slide;
+    position.z += push.x * slide;
   }
 
   private putOnGround(enemy: Enemy): void {
@@ -216,47 +246,110 @@ export class BoundarySystem {
   }
 }
 
-function createEnemyBlocker(surface: Surface): EnemyBlocker {
-  const { platform, rampDirection, minX, maxX, minZ, maxZ } = surface;
-  const foot = ENEMY_RAMP_HEIGHT / RAMP_SLOPE;
+/**
+ * A low platform next to a higher one is a step up to it. Enemies too wide for the gap between
+ * the two would be caught in it, so they go around both as if they were joined.
+ */
+function createEnemyBlockers(surfaces: readonly Surface[]): EnemyBlocker[] {
+  const tops = surfaces.filter(({ rampDirection }) => !rampDirection);
+  const rampsOf = (top: Surface): Annex[] =>
+    surfaces.flatMap((surface) => {
+      const { platform, rampDirection } = surface;
+      if (!rampDirection || platform !== top.platform) {
+        return [];
+      }
+      const rect = withoutFoot(surface, rampDirection);
+      return [{ rect, side: rampDirection, outlineRect: rect }];
+    });
+  const pairs = tops
+    .filter(({ platform }) => platform.ramp)
+    .flatMap((top) =>
+      tops
+        .filter(({ platform }) => !platform.ramp)
+        .flatMap((step) =>
+          SIDES.map((side) => ({ top, step, side, gap: gapBetween(top, step, side) })),
+        ),
+    )
+    // Everything farther apart leaves enough room for all enemies.
+    .filter(({ gap }) => gap >= 0 && gap < PROP_GAP);
+  return [
+    ...tops.map((top) => {
+      const pair = pairs.find(({ top: high, step }) => high === top || step === top);
+      return createEnemyBlocker(top, rampsOf(top), 0, pair?.gap ?? Infinity);
+    }),
+    ...pairs.map(({ top, step, side, gap }) => {
+      const annex = { rect: step, side, outlineRect: extendTo(top, step, side) };
+      return createEnemyBlocker(top, [...rampsOf(top), annex], gap, Infinity);
+    }),
+  ];
+}
+
+function createEnemyBlocker(
+  top: Surface,
+  annexes: readonly Annex[],
+  minWidth: number,
+  maxWidth: number,
+): EnemyBlocker {
+  const corners = SIDES.flatMap((side) => {
+    // Clockwise along this side.
+    const along = { x: -side.z, z: side.x };
+    const annexCorners = annexes
+      .filter((annex) => annex.side.x === side.x && annex.side.z === side.z)
+      .flatMap(({ outlineRect }) => [
+        cornerOf(outlineRect, -side.x - along.x, -side.z - along.z),
+        cornerOf(outlineRect, side.x - along.x, side.z - along.z),
+        cornerOf(outlineRect, side.x + along.x, side.z + along.z),
+        cornerOf(outlineRect, along.x - side.x, along.z - side.z),
+      ]);
+    return [cornerOf(top, side.x - along.x, side.z - along.z), ...annexCorners];
+  });
   return {
-    surface,
-    rect: {
-      minX: rampDirection?.x === -1 ? minX + foot : minX,
-      maxX: rampDirection?.x === 1 ? maxX - foot : maxX,
-      minZ: rampDirection?.z === -1 ? minZ + foot : minZ,
-      maxZ: rampDirection?.z === 1 ? maxZ - foot : maxZ,
-    },
-    clearance: platform.height - PLATFORM_THICKNESS,
+    platform: top.platform,
+    rect: top,
+    annexes,
+    outline: new Outline(corners),
+    minWidth,
+    maxWidth,
   };
 }
 
-/** 1 if the shorter way along the sides leads from north to east, -1 if not, 0 if there is none. */
-function shorterWayAround(
-  rect: Rect,
-  from: Readonly<THREE.Vector3>,
-  to: Readonly<THREE.Vector3>,
-): number {
-  const perimeter = 2 * (rect.maxX - rect.minX + rect.maxZ - rect.minZ);
-  const way = perimeterPosition(rect, to.x, to.z) - perimeterPosition(rect, from.x, from.z);
-  if (way === 0) {
-    return 0;
-  }
-  return (way + perimeter) % perimeter <= perimeter / 2 ? 1 : -1;
+/** The corner toward these signs. */
+function cornerOf(rect: Rect, x: number, z: number): GroundPoint {
+  return { x: x < 0 ? rect.minX : rect.maxX, z: z < 0 ? rect.minZ : rect.maxZ };
 }
 
-/** Distance along the sides from the north-west corner to the point closest to this position. */
-function perimeterPosition({ minX, maxX, minZ, maxZ }: Rect, x: number, z: number): number {
-  const width = maxX - minX;
-  const depth = maxZ - minZ;
-  const east = Math.min(width, Math.max(0, x - minX));
-  const south = Math.min(depth, Math.max(0, z - minZ));
-  const nearest = Math.min(east, width - east, south, depth - south);
-  if (nearest === south) {
-    return east;
+/** Enemies walk over the foot of a ramp. */
+function withoutFoot({ minX, maxX, minZ, maxZ }: Rect, side: Side): Rect {
+  const foot = ENEMY_RAMP_HEIGHT / RAMP_SLOPE;
+  return {
+    minX: side.x < 0 ? minX + foot : minX,
+    maxX: side.x > 0 ? maxX - foot : maxX,
+    minZ: side.z < 0 ? minZ + foot : minZ,
+    maxZ: side.z > 0 ? maxZ - foot : maxZ,
+  };
+}
+
+/** Between this side of a platform and another one. Negative if that one is not on this side. */
+function gapBetween(top: Rect, other: Rect, { x, z }: Side): number {
+  const isBeside =
+    x !== 0
+      ? other.minZ < top.maxZ && other.maxZ > top.minZ
+      : other.minX < top.maxX && other.maxX > top.minX;
+  if (!isBeside) {
+    return -1;
   }
-  if (nearest === width - east) {
-    return width + south;
+  if (x !== 0) {
+    return x > 0 ? other.minX - top.maxX : top.minX - other.maxX;
   }
-  return nearest === depth - south ? 2 * width + depth - east : 2 * (width + depth) - south;
+  return z > 0 ? other.minZ - top.maxZ : top.minZ - other.maxZ;
+}
+
+/** The other platform, extended to this side of the first one. */
+function extendTo(top: Rect, other: Rect, side: Side): Rect {
+  return {
+    minX: side.x > 0 ? top.maxX : other.minX,
+    maxX: side.x < 0 ? top.minX : other.maxX,
+    minZ: side.z > 0 ? top.maxZ : other.minZ,
+    maxZ: side.z < 0 ? top.minZ : other.maxZ,
+  };
 }

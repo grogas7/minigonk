@@ -54,13 +54,14 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
+| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props, platforms and ramps, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
 | `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props and landmarks open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `FireflySystem` | Glowing specks that drift around the player | Landed (cosmetic; one `InstancedMesh` of `FIREFLIES.count` in `data/effects.ts`; those left behind come back on the other side) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
@@ -96,6 +97,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - `entities/ArenaLights` has the lights. Only the sun casts shadows; do not add shadows to others.
   Its shadow camera is fitted once to the arena, so nothing outside receives shadows. A larger
   `ARENA_SIZE` makes them coarser, which `SHADOW_MAP_SIZE` has to make up for.
+- The sun is weak (`SUN_INTENSITY` 1.2), so the hemisphere light, blue from above and orange from
+  below, gives most of the light. Raise that one if the arena is too dark; a stronger sun makes the
+  shadows harder.
 - `PCFShadowMap` is the soft one: three.js has removed `PCFSoftShadowMap`.
 - New meshes need `castShadow` and `receiveShadow`. `AssetLoader`, `EnemyBatch` and
   `createPropInstances` set them already.
@@ -159,6 +163,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
   groups of 3 to 6 rocks, and single ones as groups of 1. `entities/placeProps` spreads them at
   random but from `PROP_SEED`, so the arena is always the same. No trees grow above
   `HIGHLAND_HEIGHT`, where rocks take their place.
+- A group with `beside` grows at the foot of the props it names, like the flowers under the trees.
+  Put it at the end of `PROP_GROUPS`: everything after a changed entry moves to other places.
 - To add a prop, add its model to `data/models.ts` and to `PropId`, an entry to `PROPS`, and a group.
   Set `baseRadius` if the foot of a model is wider than its `collisionRadius`, or it floats on
   slopes, and `isFlat` for low ones, or a slope buries them while they still block the way.
@@ -171,8 +177,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Props, cliffs and the rocks of landmarks are drawn through `createPropInstances`, with one draw
   call per model.
 - The fog has `HORIZON_COLOR`, which the sky has at the horizon, so the ground has no visible
-  edge. `GROUND_RADIUS` and the mountains must stay within the camera's far plane. Additive
-  materials need `fog: false`.
+  edge. It would swallow the two `MOUNTAIN_RANGES`, which ignore it and have their haze in their
+  colors: dark in front, pale behind. `GROUND_RADIUS` and the mountains must stay within the
+  camera's far plane. Additive materials need `fog: false`.
 
 ## Landmarks
 
@@ -191,15 +198,18 @@ One file per system in `src/game/systems/`. Update the status as they land.
   platform must be within reach of a jump (1.6 units) from the ground or a neighbor. Each one levels
   the hills around it, so put new ones where the ground is low, or the hills disappear.
 - `core/Terrain` is their shape, for all height queries; `entities/ArenaPlatforms` draws them
-  as rock arches with a rough outline, which does not change where anyone can stand.
+  as rocky outcrops with the arena's ground on top, which does not change where anyone can stand.
+  Their walls stick out by up to `PLATFORM_BULGE`; keep that small, or the player sinks into them.
+- `entities/Facets` collects the flat-shaded triangles that they are made of.
 - `MovementSystem` sets `groundLevel` and `platform` on `Player`, and `BoundarySystem` sets
   `groundLevel` on `Enemy`. Use them instead of `GROUND_HEIGHT` for everything that depends on
   where someone stands.
-- Enemies never leave the ground. They walk under platforms, ducking down to `MIN_ENEMY_DUCK` of
-  their height, and around ramps and platforms that are too low for them. A platform with a ramp
-  must leave room for the boss, or tall enemies get caught in the corner between the two: at least
-  2.97 units high with the current sizes. The pillars do not block enemies.
-- The player cannot walk under a platform, so XP orbs from there rise through it.
+- Enemies never leave the ground, and walk around platforms and ramps. `core/Outline` finds the
+  shorter way around a platform together with its ramp: two separate ways would catch enemies in the
+  corner between them. A step closer than `PROP_GAP` to its platform counts as part of it for
+  enemies too wide for the gap.
+- Keep `PROP_GAP` free between a platform and the landmarks, or enemies get stuck there.
+- XP orbs rise through the rock to a player on top.
 - Projectiles of both sides hit within `PROJECTILE_HIT_HEIGHT` above or below a body.
 
 ## Audio

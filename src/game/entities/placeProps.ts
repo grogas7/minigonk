@@ -81,7 +81,10 @@ export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
 function growGroup(kind: PropGroup, others: readonly Spot[], terrain: Terrain): Spot[] | null {
   const group: Group = { kind };
   const half = ARENA_SIZE / 2;
-  const center = createSpot(group, random(-half, half), random(-half, half));
+  const { beside } = kind;
+  const center = beside
+    ? createSpotBeside(pick(others.filter(({ id }) => beside.includes(id))), group)
+    : createSpot(group, random(-half, half), random(-half, half));
   if (!center || !isFree(center, others, terrain)) {
     return null;
   }
@@ -128,6 +131,21 @@ function findNextSpot(
     }
   }
   return best;
+}
+
+/** At the foot of another prop, in a random direction. */
+function createSpotBeside(host: Spot | undefined, group: Group): Spot | null {
+  const spot = createSpot(group, 0, 0);
+  if (!host || !spot) {
+    return null;
+  }
+  const distance = spacingBetween(spot, host) * random(1, MAX_LOOSENESS);
+  const angle = random(0, Math.PI * 2);
+  return {
+    ...spot,
+    x: host.x + Math.cos(angle) * distance,
+    z: host.z + Math.sin(angle) * distance,
+  };
 }
 
 function createSpot(group: Group, x: number, z: number): Spot | null {

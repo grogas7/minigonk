@@ -58,7 +58,7 @@ Nature Kit 2.1, Kenney (https://opengameart.org/content/nature-kit)
   props/tree          tree_oak
   props/pine          tree_pineRoundA
   props/pillar        statue_column
-  props/bush          plant_bushDetailed
+  props/bush          plant_bushDetailed  (also the flowers)
   props/pebble        stone_smallTopA
   props/grass_tuft    grass_large
   props/cliff_ridge   stone_tallA

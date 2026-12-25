@@ -5,7 +5,6 @@ import type { PlatformDefinition } from '../data/arena';
 import { BOSS_DEATH_SHAKE, ENEMY_HIT_FLASH_DURATION } from '../data/effects';
 import { BOSS, BOSS_ENRAGE, ELITE_COLOR, ELITE_GLOW } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
-import { MODELS } from '../data/models';
 import type { GameEvents } from './GameEvents';
 
 /** State only: `EnemyRenderSystem` decides how an enemy is drawn. */
@@ -31,8 +30,6 @@ export class Enemy {
   orbitedPlatform: PlatformDefinition | null = null;
   /** 1 or -1. BoundarySystem reverses it at the platform's ramp. */
   orbitDirection = 1;
-  /** Share of its full height while it walks under a platform. Written by BoundarySystem. */
-  duck = 1;
   /** Y of the ground below; enemies do not climb. Written by BoundarySystem. */
   groundLevel = GROUND_HEIGHT;
   /** Steps a boss has been enraged by. Written by EnrageSystem. */
@@ -52,11 +49,6 @@ export class Enemy {
 
   get radius(): number {
     return this.definition.size / 2;
-  }
-
-  /** Of the visible model, which decides what the enemy fits under. */
-  get height(): number {
-    return this.definition.size * MODELS[this.definition.model].size;
   }
 
   get isBoss(): boolean {
@@ -102,7 +94,6 @@ export class Enemy {
     this.attackCooldown = definition.ranged?.attackCooldown ?? 0;
     this.isMoving = true;
     this.orbitedPlatform = null;
-    this.duck = 1;
     this.orbitDirection = Math.random() < 0.5 ? 1 : -1;
     this.enrageLevel = 0;
     // A pooled enemy usually died in the middle of a flash.

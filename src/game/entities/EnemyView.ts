@@ -56,7 +56,6 @@ export class EnemyView {
     this.object.position.set(position.x, position.y - radius, position.z);
     this.object.rotation.y = yaw;
     this.object.scale.setScalar(definition.size);
-    this.object.scale.y *= enemy.duck;
     this.setFlashing(enemy.isFlashing);
     this.setGlow(enemy.glowColor, enemy.glowIntensity);
     this.model.play(enemy.isMoving ? 'walk' : 'idle');

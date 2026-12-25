@@ -82,9 +82,9 @@ export const GROUND_PATCH_SIZE = 17; // Units from one patch to the next, roughl
 
 export const SKY_COLOR = 0x0a1a3c; // Straight up.
 /** Of the sky at the horizon and of the fog, so that the ground fades into the sky. */
-export const HORIZON_COLOR = 0x1d4a50;
-/** Thickens with the square of the distance: 12% at 45 units, half at 104, all of it at 300. */
-export const FOG_DENSITY = 0.008;
+export const HORIZON_COLOR = 0x143f48;
+/** Thickens with the square of the distance: 12% at 30 units, half at 69, all of it at 200. */
+export const FOG_DENSITY = 0.012;
 /** The ground reaches this far, where the fog hides its edge. Below the camera's far plane. */
 export const GROUND_RADIUS = 350; // Units.
 
@@ -96,10 +96,10 @@ export type MountainRange = {
   readonly color: number;
 };
 
-/** Silhouettes at the horizon, from back to front. */
+/** Silhouettes at the horizon, from back to front: pale ones in the haze, and dark ones. */
 export const MOUNTAIN_RANGES: readonly MountainRange[] = [
-  { distance: 270, minHeight: 34, maxHeight: 78, color: 0x17394a },
-  { distance: 215, minHeight: 14, maxHeight: 44, color: 0x0f2a35 },
+  { distance: 270, minHeight: 34, maxHeight: 78, color: 0x1e4a57 },
+  { distance: 215, minHeight: 14, maxHeight: 44, color: 0x0a1f29 },
 ];
 export const MOUNTAIN_SEED = 7;
 
@@ -154,7 +154,7 @@ export const LANDMARK_CUTAWAY: CutawaySize = { clear: 2.5, solid: 5 };
 
 export type PropId = Extract<
   ModelId,
-  'rock' | 'cliffCrag' | 'tree' | 'pine' | 'pillar' | 'bush' | 'pebble' | 'grassTuft'
+  'rock' | 'cliffCrag' | 'tree' | 'pine' | 'pillar' | 'bush' | 'pebble' | 'grassTuft' | 'flower'
 >;
 
 export type PropDefinition = {
@@ -241,6 +241,14 @@ export const PROPS: Readonly<Record<PropId, PropDefinition>> = {
   },
   pebble: { minScale: 0.5, maxScale: 1.5, footprint: 0.4, isFlat: true, color: 0x6b7078 },
   grassTuft: { minScale: 0.6, maxScale: 1.4, footprint: 0.3, isFlat: true, color: 0x4f7a3a },
+  flower: {
+    minScale: 0.8,
+    maxScale: 1.3,
+    footprint: 0.3,
+    isFlat: true,
+    color: 0xffffff,
+    tints: [0xffffff, 0xff9ecb, 0xff6fae],
+  },
 };
 
 export type PropGroup = {
@@ -254,6 +262,8 @@ export type PropGroup = {
   /** Limits for the height of the ground. */
   readonly minGround?: number; // Units.
   readonly maxGround?: number; // Units.
+  /** Grows at the foot of one of these, which have to come before it in the list. */
+  readonly beside?: readonly PropId[];
   /** Also grows at the player's start and around the landmarks. */
   readonly isGroundCover?: boolean;
 };
@@ -290,6 +300,7 @@ export const PROP_GROUPS: readonly PropGroup[] = [
   { props: ['bush'], count: 110, minSize: 1, maxSize: 1, separation: 5 },
   { props: ['pebble'], count: 220, minSize: 1, maxSize: 1 },
   { props: ['grassTuft'], count: 1000, minSize: 1, maxSize: 1, isGroundCover: true },
+  { props: ['flower'], count: 28, minSize: 1, maxSize: 1, separation: 6, beside: ['tree', 'pine'] },
 ];
 
 export type RampSide = 'north' | 'south' | 'east' | 'west';
@@ -306,8 +317,9 @@ export type PlatformDefinition = {
 };
 
 /**
- * Enemies stay on the ground and walk underneath, if they fit. A jump reaches 1.6 units, so
- * the small platforms are climbed by jumping, and some of them are a step up to their neighbor.
+ * Rocky outcrops with level grass on top. Enemies stay on the ground and walk around them. A jump
+ * reaches 1.6 units, so the small ones are climbed by jumping, and some of them are a step up to
+ * their neighbor.
  * Every one levels the hills around it, so the outer ones stand where the ground is low anyway.
  */
 export const PLATFORMS: readonly PlatformDefinition[] = [
@@ -371,20 +383,13 @@ export const LANDMARK_SIZES: Readonly<Record<LandmarkKind, LandmarkSize>> = {
 export const LANDMARK_SEED = 3;
 export const LANDMARK_COLORS = { stone: 0x9b9a92, darkStone: 0x6f7378, moss: 0x55703c };
 
-export const PLATFORM_THICKNESS = 0.45; // Units.
-export const PLATFORM_TEXTURE: GroundId = 'rock';
-/** Multiplied with the texture. */
-export const PLATFORM_COLORS = {
-  grass: 0xa3c76a,
-  moss: 0x7fae58,
-  rock: 0xd2ccc0,
-  darkRock: 0x9a9c9e,
-  path: 0xf0d5a4,
-};
-/** How far the rock sticks out at most from the edges that the player collides with. */
-export const PLATFORM_ROUGHNESS = 0.28; // Units.
-/** Radius of the natural pillars under a platform, as a share of its shorter side. */
-export const PLATFORM_PILLAR_RADIUS = 0.1;
+/** Of the rock below the grass, which has the colors of the ground. */
+export const PLATFORM_COLORS = { rock: 0x7d7a72, darkRock: 0x5a5e60, moss: CLIFF_MOSS_COLOR };
+/**
+ * How far the walls stick out at most from the edges that the player collides with. The boulders
+ * at their foot reach a bit farther.
+ */
+export const PLATFORM_BULGE = 0.36; // Units.
 export const PLATFORM_SEED = 11;
 /** Opacity of a platform that hides the player from the camera. */
 export const PLATFORM_FADED_OPACITY = 0.25;

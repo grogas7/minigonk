@@ -59,3 +59,23 @@ export const PROJECTILE_HIT_BURST: ParticleBurst = {
   size: 0.12,
   speed: 4,
 };
+
+/** The glowing specks around the player. */
+export const FIREFLIES = {
+  count: 18,
+  radius: 0.05, // Units.
+  color: 0xffd36a,
+  /** Factor on the color, which makes them glow in the bloom. */
+  glow: 5,
+  /** They stay within this distance of the player along both axes. */
+  range: 16, // Units.
+  /** Before the end of the range, where they fade out and in. */
+  fadeDistance: 3, // Units.
+  minHeight: 0.7, // Units above the ground.
+  maxHeight: 3.4,
+  speed: 0.45, // Units per second.
+  turnSpeed: 0.9, // Radians per second.
+  swayHeight: 0.25, // Units up and down.
+  swaySpeed: 1.1, // Radians per second.
+  pulseSpeed: 0.7, // Radians per second.
+};

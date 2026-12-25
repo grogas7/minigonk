@@ -13,6 +13,7 @@ export type ModelId =
   | 'bush'
   | 'pebble'
   | 'grassTuft'
+  | 'flower'
   | 'cliffRidge'
   | 'cliffCrag'
   | 'cliffBoulder';
@@ -165,6 +166,13 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     fitAxis: 'y',
     size: 0.4,
     colors: { grass: 0x5d8a3c },
+  },
+  // The bush again, small and white, so that every copy can have a color of its own.
+  flower: {
+    file: 'models/props/bush.glb',
+    fitAxis: 'y',
+    size: 0.32,
+    colors: { grass: 0xffffff },
   },
   // One unit tall, so that the scale of a cliff is its height.
   cliffRidge: {

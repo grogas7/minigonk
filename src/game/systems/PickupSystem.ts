@@ -54,7 +54,7 @@ export class PickupSystem {
         const step = Math.min(maxStep, distance) / distance;
         orb.position.x += dx * step;
         orb.position.z += dz * step;
-        // Orbs under a platform rise through it, because the player cannot get to them.
+        // Orbs at the foot of a platform rise through its rock to a player on top.
         const y =
           orb.position.y + (this.player.groundLevel + orb.radius - orb.position.y) * step;
         // The straight way there can lead through a hill.

@@ -64,7 +64,7 @@ export class EnemyBatch {
     const { position, radius, yaw, definition } = enemy;
     matrix
       .makeRotationY(yaw)
-      .scale(scale.set(definition.size, definition.size * enemy.duck, definition.size))
+      .scale(scale.setScalar(definition.size))
       .setPosition(position.x, position.y - radius, position.z);
     this.mesh.setMatrixAt(this.count, matrix);
     setGlowTint(tint, enemy.glowColor, enemy.glowIntensity);

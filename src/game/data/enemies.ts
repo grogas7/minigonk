@@ -111,14 +111,6 @@ export const AIR_REACH_HEIGHT = 2; // Units.
 /** Enemies walk through the foot of a ramp up to this height, and around the rest of it. */
 export const ENEMY_RAMP_HEIGHT = 0.5; // Units.
 
-/**
- * Enemies taller than the room under a platform duck to this share of their height at most, and
- * walk around lower ones. Every platform with a ramp must leave room for the boss: with both
- * the platform and its ramp in the way, enemies would be caught in the corner between them.
- */
-export const MIN_ENEMY_DUCK = 0.7;
-export const ENEMY_DUCK_DISTANCE = 0.8; // Units before the platform at which they start to duck.
-
 /** Enemies that cannot reach the player circle the platform at this distance from its corners. */
 export const ORBIT_MARGIN = 0.8; // Units.
 /** How far ahead on the circle they aim. */

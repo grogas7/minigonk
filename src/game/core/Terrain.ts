@@ -37,7 +37,7 @@ const LEVEL: Slope = { x: 0, z: 0 };
 /** Points from the platform to the foot of its ramp. */
 type RampDirection = { readonly x: number; readonly z: number };
 
-const RAMP_DIRECTIONS: Readonly<Record<RampSide, RampDirection>> = {
+export const RAMP_DIRECTIONS: Readonly<Record<RampSide, RampDirection>> = {
   north: { x: 0, z: -1 },
   south: { x: 0, z: 1 },
   east: { x: 1, z: 0 },

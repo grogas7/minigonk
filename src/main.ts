@@ -20,6 +20,7 @@ import { EnemyAISystem } from './game/systems/EnemyAISystem';
 import { EnemyProjectileSystem } from './game/systems/EnemyProjectileSystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
 import { EnrageSystem } from './game/systems/EnrageSystem';
+import { FireflySystem } from './game/systems/FireflySystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
@@ -167,6 +168,7 @@ const startRun = (character: CharacterDefinition): void => {
   );
   const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
   const particleSystem = new ParticleSystem(game.scene, events);
+  const fireflySystem = new FireflySystem(game.scene, player, arena.terrain);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
   const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
@@ -217,6 +219,7 @@ const startRun = (character: CharacterDefinition): void => {
       projectileSystem,
       enemyProjectileSystem,
       particleSystem,
+      fireflySystem,
       damageNumbers,
       hud,
       upgradeScreen,
@@ -261,6 +264,7 @@ const startRun = (character: CharacterDefinition): void => {
       arena.terrain,
     ),
   );
+  game.addUpdater(fireflySystem);
   game.addUpdater(orbitCamera);
   game.addUpdater(
     new OcclusionSystem(
