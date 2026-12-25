@@ -2,32 +2,29 @@ import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
 import {
   ARENA_SIZE,
+  PROP_CUTAWAY,
   PROP_GAP,
   PROP_SEED,
   PROP_SPAWN_CLEARANCE,
   PROPS,
 } from '../data/arena';
 import type { PropDefinition } from '../data/arena';
-import { MODELS } from '../data/models';
 import { PLAYER_START } from '../data/player';
+import type { Cutaway } from './Cutaway';
+import { createPropInstances, PropShape } from './PropInstances';
+import type { PropPlacement } from './PropInstances';
 import { distanceToRect } from './Terrain';
 import type { Terrain } from './Terrain';
 
 /** Props that find no free place after this many tries are left out. */
 const MAX_PLACEMENT_TRIES = 100;
-/** Width of the primitive shape relative to its height. */
-const FALLBACK_WIDTH = 0.4;
+/** Sunk into the ground, which is not level below the whole prop. */
+const SINK = 0.05; // Units.
 
 /** A circle on the ground that nobody can enter. */
 export type Obstacle = { readonly x: number; readonly z: number; readonly radius: number };
 
-type Placement = {
-  readonly x: number;
-  readonly z: number;
-  readonly yaw: number;
-  readonly scale: number;
-  readonly footprint: number;
-};
+type Placement = PropPlacement & { readonly footprint: number; readonly isBlocking: boolean };
 
 /** The decoration of the arena, with one draw call per type of prop. */
 export class ArenaProps {
@@ -35,14 +32,20 @@ export class ArenaProps {
   readonly obstacles: readonly Obstacle[];
 
   private readonly meshes: THREE.InstancedMesh[] = [];
-  /** The geometries of the models belong to the AssetLoader. */
-  private readonly ownGeometries: THREE.BufferGeometry[] = [];
+  private readonly shapes: PropShape[] = [];
 
-  constructor(assets: AssetLoader, terrain: Terrain) {
+  constructor(assets: AssetLoader, terrain: Terrain, cutaway: Cutaway) {
     const obstacles: Obstacle[] = [];
     for (const [definition, placements] of placeProps(terrain)) {
-      this.addMesh(definition, placements, assets);
-      const { collisionRadius } = definition;
+      const { model, color, collisionRadius, isTall } = definition;
+      const shape = new PropShape(assets, model, color);
+      if (isTall) {
+        cutaway.applyToProp(shape.material, PROP_CUTAWAY);
+      }
+      const mesh = createPropInstances(shape, placements);
+      this.shapes.push(shape);
+      this.meshes.push(mesh);
+      this.root.add(mesh);
       if (collisionRadius !== undefined) {
         for (const { x, z, scale } of placements) {
           obstacles.push({ x, z, radius: collisionRadius * scale });
@@ -53,49 +56,9 @@ export class ArenaProps {
   }
 
   dispose(): void {
-    for (const mesh of this.meshes) {
-      mesh.dispose();
-      for (const material of [mesh.material].flat()) {
-        material.dispose();
-      }
+    for (const disposable of [...this.meshes, ...this.shapes]) {
+      disposable.dispose();
     }
-    for (const geometry of this.ownGeometries) {
-      geometry.dispose();
-    }
-  }
-
-  private addMesh(
-    definition: PropDefinition,
-    placements: readonly Placement[],
-    assets: AssetLoader,
-  ): void {
-    const { model, color } = definition;
-    const geometry = assets.getStillGeometry(model);
-    const material = geometry
-      ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: assets.getRoughness(model) })
-      : new THREE.MeshStandardMaterial({ color });
-    const mesh = new THREE.InstancedMesh(
-      geometry ?? this.createFallback(MODELS[model].size),
-      material,
-      placements.length,
-    );
-    const dummy = new THREE.Object3D();
-    placements.forEach(({ x, z, yaw, scale }, index) => {
-      dummy.position.set(x, 0, z);
-      dummy.rotation.y = yaw;
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
-    });
-    this.meshes.push(mesh);
-    this.root.add(mesh);
-  }
-
-  private createFallback(height: number): THREE.BufferGeometry {
-    const width = height * FALLBACK_WIDTH;
-    const geometry = new THREE.BoxGeometry(width, height, width).translate(0, height / 2, 0);
-    this.ownGeometries.push(geometry);
-    return geometry;
   }
 }
 
@@ -110,15 +73,17 @@ function placeProps(terrain: Terrain): Map<PropDefinition, Placement[]> {
   for (const definition of PROPS) {
     const placements: Placement[] = [];
     result.set(definition, placements);
+    const isBlocking = definition.collisionRadius !== undefined;
     for (let i = 0; i < definition.count; i++) {
       for (let attempt = 0; attempt < MAX_PLACEMENT_TRIES; attempt++) {
         const scale = random(definition.minScale, definition.maxScale);
         const footprint = definition.footprint * scale;
-        const limit = ARENA_SIZE / 2 - PROP_GAP - footprint;
+        const limit = ARENA_SIZE / 2 - footprint - (isBlocking ? PROP_GAP : 0);
         const x = random(-limit, limit);
         const z = random(-limit, limit);
         const yaw = random(0, Math.PI * 2);
-        const placement = { x, z, yaw, scale, footprint };
+        const y = terrain.groundLevelAt(x, z) - SINK;
+        const placement = { x, y, z, yaw, scale, footprint, isBlocking };
         if (isFree(placement, definition, all, terrain)) {
           all.push(placement);
           placements.push(placement);
@@ -131,19 +96,21 @@ function placeProps(terrain: Terrain): Map<PropDefinition, Placement[]> {
 }
 
 function isFree(
-  { x, z, footprint }: Placement,
+  { x, z, footprint, isBlocking }: Placement,
   { minCenterDistance = 0 }: PropDefinition,
   others: readonly Placement[],
   terrain: Terrain,
 ): boolean {
+  const clearance = isBlocking ? PROP_SPAWN_CLEARANCE : 0;
+  const gap = isBlocking ? PROP_GAP : 0;
   return (
     Math.hypot(x, z) >= minCenterDistance &&
-    Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) >= PROP_SPAWN_CLEARANCE + footprint &&
-    terrain.surfaces.every(
-      (surface) => distanceToRect(surface, x, z) >= footprint + PROP_GAP,
-    ) &&
+    Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) >= clearance + footprint &&
+    terrain.surfaces.every((surface) => distanceToRect(surface, x, z) >= footprint + gap) &&
     others.every(
-      (other) => Math.hypot(x - other.x, z - other.z) >= footprint + other.footprint + PROP_GAP,
+      (other) =>
+        Math.hypot(x - other.x, z - other.z) >=
+        footprint + other.footprint + (other.isBlocking ? gap : 0),
     )
   );
 }

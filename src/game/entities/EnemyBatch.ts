@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
-import { ENEMY_HIT_FLASH_COLOR } from '../data/effects';
+import { ENEMY_HIT_FLASH_COLOR, ENEMY_HIT_FLASH_GLOW } from '../data/effects';
 import type { EnemyDefinition } from '../data/enemies';
 import type { Enemy } from './Enemy';
 import { setGlowTint } from './glow';
 
 const INITIAL_CAPACITY = 128;
-/** Instance colors only multiply, so it takes a huge factor to turn dark colors white. */
+/**
+ * Instance colors only multiply, so it takes a huge factor to turn dark colors white.
+ * `limitFlash` cuts off what is too much.
+ */
 const FLASH_GAIN = 100;
 
 // Stands in for a missing model. Unit diameter and standing on its origin, like the models.
@@ -45,6 +48,7 @@ export class EnemyBatch {
           roughness: assets.getRoughness(definition.model),
         })
       : new THREE.MeshStandardMaterial({ color: definition.color });
+    limitFlash(this.material);
     this.mesh = this.createMesh();
   }
 
@@ -96,6 +100,8 @@ export class EnemyBatch {
     mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
     // Only visible enemies are added in the first place.
     mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     this.scene.add(mesh);
     return mesh;
   }
@@ -112,4 +118,20 @@ export class EnemyBatch {
     old.removeFromParent();
     old.dispose();
   }
+}
+
+/**
+ * Turns colors beyond white into the same glow that `HitFlash` gives the animated models.
+ * The bloom would make an enemy a hundred times brighter than white blind the player.
+ */
+function limitFlash(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      totalEmissiveRadiance +=
+        ${ENEMY_HIT_FLASH_GLOW.toFixed(2)} * clamp(diffuseColor.rgb - 1.0, 0.0, 1.0);
+      diffuseColor.rgb = min(diffuseColor.rgb, vec3(1.0));`,
+    );
+  };
 }

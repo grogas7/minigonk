@@ -13,6 +13,8 @@ export type ParticleBurst = {
 
 export const ENEMY_HIT_FLASH_COLOR = 0xffffff;
 export const ENEMY_HIT_FLASH_DURATION = 0.08; // Seconds.
+/** Light that the flash adds to the lit color, from 0 to 1. More makes the bloom hide the enemy. */
+export const ENEMY_HIT_FLASH_GLOW = 0.3;
 
 export const PLAYER_HIT_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
 export const LEVEL_UP_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };

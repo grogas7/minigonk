@@ -33,7 +33,7 @@ export class Enemy {
   orbitDirection = 1;
   /** Share of its full height while it walks under a platform. Written by BoundarySystem. */
   duck = 1;
-  /** Y of the surface it stands on. Always the ground, because enemies do not climb. */
+  /** Y of the ground below; enemies do not climb. Written by BoundarySystem. */
   groundLevel = GROUND_HEIGHT;
   /** Steps a boss has been enraged by. Written by EnrageSystem. */
   enrageLevel = 0;

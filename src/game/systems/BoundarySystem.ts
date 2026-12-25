@@ -26,14 +26,15 @@ type EnemyBlocker = {
 };
 
 /**
- * Keeps the player and the enemies inside the walls and outside of the props, platforms and
- * ramps. Enemy projectiles end at a wall.
+ * Keeps the player and the enemies inside the arena and outside of the props, platforms and
+ * ramps, and the enemies on the ground. Enemy projectiles end at the edge.
  */
 export class BoundarySystem {
   private readonly player: Player;
   private readonly enemies: readonly Enemy[];
   private readonly obstacles: readonly Obstacle[];
   private readonly enemyProjectiles: EnemyProjectileSystem;
+  private readonly terrain: Terrain;
   private readonly surfaces: readonly Surface[];
   private readonly enemyBlockers: readonly EnemyBlocker[];
   /** Of the latest `pushOut`: its direction, and how deep the position was inside. */
@@ -50,6 +51,7 @@ export class BoundarySystem {
     this.enemies = enemies;
     this.obstacles = obstacles;
     this.enemyProjectiles = enemyProjectiles;
+    this.terrain = terrain;
     this.surfaces = terrain.surfaces;
     this.enemyBlockers = terrain.surfaces.map(createEnemyBlocker);
   }
@@ -61,6 +63,7 @@ export class BoundarySystem {
     for (const enemy of this.enemies) {
       this.walkAroundPlatforms(enemy, clampedDt);
       this.confine(enemy.position, enemy.radius, enemy.goal);
+      this.putOnGround(enemy);
     }
     this.stopProjectiles();
   }
@@ -116,6 +119,12 @@ export class BoundarySystem {
       position.x -= push.z * slide;
       position.z += push.x * slide;
     }
+  }
+
+  private putOnGround(enemy: Enemy): void {
+    const { position, radius } = enemy;
+    enemy.groundLevel = this.terrain.groundLevelAt(position.x, position.z);
+    position.y = enemy.groundLevel + radius;
   }
 
   /** Moves a circle out of a rectangle by the shortest way. Returns whether it had to. */
@@ -196,7 +205,7 @@ export class BoundarySystem {
         position.z += directionX * slide;
       }
     }
-    // Last, because nothing may push anyone through a wall.
+    // Last, because nothing may push anyone into the cliffs.
     const limit = ARENA_SIZE / 2 - radius;
     position.x = Math.min(limit, Math.max(-limit, position.x));
     position.z = Math.min(limit, Math.max(-limit, position.z));

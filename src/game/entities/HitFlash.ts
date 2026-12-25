@@ -15,13 +15,15 @@ export class HitFlash {
   }[];
   private readonly color: THREE.Color;
   private readonly duration: number;
+  private readonly glow: number;
   private timeLeft = 0;
 
-  /** `duration` is in seconds. */
+  /** `duration` is in seconds. `glow` is the brightness of the light it adds, from 0 to 1. */
   constructor(
     materials: readonly THREE.MeshStandardMaterial[],
     color: number,
     duration: number,
+    glow = 1,
   ) {
     this.materials = materials;
     this.originals = materials.map((material) => ({
@@ -31,6 +33,7 @@ export class HitFlash {
     }));
     this.color = new THREE.Color(color);
     this.duration = duration;
+    this.glow = glow;
   }
 
   start(): void {
@@ -38,7 +41,7 @@ export class HitFlash {
     for (const material of this.materials) {
       // Both, because a glow alone would hardly show on a material of a similar color.
       material.color.copy(this.color);
-      material.emissive.copy(this.color);
+      material.emissive.copy(this.color).multiplyScalar(this.glow);
     }
   }
 

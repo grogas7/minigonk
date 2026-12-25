@@ -131,6 +131,7 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
   }
   // Before merging, which leaves a single material.
   recolor(scene, definition);
+  brighten(scene, definition.brightness ?? 1);
   if (definition.mergeParts) {
     mergeSkinnedParts(scene);
   }
@@ -158,6 +159,11 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
     if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
       materials.add(node.material);
     }
+    if (node instanceof THREE.Mesh) {
+      // Copied by every clone.
+      node.castShadow = true;
+      node.receiveShadow = true;
+    }
     if (node instanceof THREE.SkinnedMesh) {
       // Copied by every clone, which would otherwise skin all vertices again when it spawns.
       node.computeBoundingSphere();
@@ -169,7 +175,6 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
   for (const material of materials) {
     // Metal shows its surroundings, and turns dark in a scene without an environment map.
     material.metalness = 0;
-    material.color.multiplyScalar(definition.brightness ?? 1);
   }
   return template;
 }
@@ -186,6 +191,24 @@ function recolor(scene: THREE.Object3D, { colors }: ModelDefinition): void {
       }
     }
   });
+}
+
+function brighten(scene: THREE.Object3D, factor: number): void {
+  // Collected first, because several meshes can share a material.
+  const materials = new Set<THREE.MeshStandardMaterial>();
+  scene.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+      materials.add(node.material);
+    }
+  });
+  for (const { color } of materials) {
+    // Nothing reflects more light than it receives. White eyes would glow in the bloom.
+    color.setRGB(
+      Math.min(1, color.r * factor),
+      Math.min(1, color.g * factor),
+      Math.min(1, color.b * factor),
+    );
+  }
 }
 
 /**

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
-import { ENEMY_HIT_FLASH_COLOR, ENEMY_HIT_FLASH_DURATION } from '../data/effects';
+import {
+  ENEMY_HIT_FLASH_COLOR,
+  ENEMY_HIT_FLASH_DURATION,
+  ENEMY_HIT_FLASH_GLOW,
+} from '../data/effects';
 import type { ModelId } from '../data/models';
 import { AnimatedModel } from './AnimatedModel';
 import type { Enemy } from './Enemy';
@@ -21,7 +25,12 @@ export class EnemyView {
     this.modelId = modelId;
     this.model = model;
     this.object.add(model.object);
-    this.flash = new HitFlash(model.materials, ENEMY_HIT_FLASH_COLOR, ENEMY_HIT_FLASH_DURATION);
+    this.flash = new HitFlash(
+      model.materials,
+      ENEMY_HIT_FLASH_COLOR,
+      ENEMY_HIT_FLASH_DURATION,
+      ENEMY_HIT_FLASH_GLOW,
+    );
   }
 
   /** Returns null if the model is not loaded. */

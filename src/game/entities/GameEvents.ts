@@ -71,7 +71,7 @@ export type GameEvents = {
   /** Follows from a level-up, whose choice it replaces. */
   'player:evolve': PlayerEvolution;
   'projectile:fired': ProjectileFired;
-  /** Also of an enemy's projectile, on the player or a wall. */
+  /** Also of an enemy's projectile, on the player or at the edge of the arena. */
   'projectile:hit': ProjectileHit;
   'stats:changed': GameStats;
 };

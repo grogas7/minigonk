@@ -137,8 +137,8 @@ export class SpawnSystem {
 }
 
 /**
- * One coordinate of a spawn position. Mirrored if it would be behind a wall: moving it to the
- * wall instead could put the enemy right next to a player who stands there.
+ * One coordinate of a spawn position. Mirrored if it would be outside the arena: moving it to
+ * the edge instead could put the enemy right next to a player who stands there.
  */
 function offsetInside(center: number, direction: number, limit: number): number {
   const position = center + direction * SPAWN_DISTANCE;

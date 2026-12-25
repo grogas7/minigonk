@@ -10,7 +10,12 @@ export type ModelId =
   | 'tree'
   | 'pine'
   | 'pillar'
-  | 'bush';
+  | 'bush'
+  | 'pebble'
+  | 'grassTuft'
+  | 'cliffRidge'
+  | 'cliffCrag'
+  | 'cliffBoulder';
 
 export type ModelDefinition = {
   readonly file: string; // Relative to `public/`.
@@ -94,7 +99,7 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
   player: {
     file: 'models/characters/player.glb',
     fitAxis: 'y',
-    size: 1.6,
+    size: 1.92,
     idleClip: IDLE,
     // The model has no walk clip.
     walkClip: 'CharacterArmature|Run_Gun',
@@ -117,8 +122,8 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
       'Sniper_2',
     ],
   },
-  blaster: { file: 'models/blaster/blaster.glb', fitAxis: 'z', size: 0.7 },
-  // The props come in bright turquoise, which would not fit the dark arena.
+  blaster: { file: 'models/blaster/blaster.glb', fitAxis: 'z', size: 0.84 },
+  // The props and cliffs come in bright turquoise, which would not fit the dark arena.
   rock: {
     file: 'models/props/rock.glb',
     fitAxis: 'y',
@@ -128,13 +133,13 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
   tree: {
     file: 'models/props/tree.glb',
     fitAxis: 'y',
-    size: 4.5,
+    size: 4,
     colors: { leafsGreen: 0x3f6b35, woodBark: 0x5a4030 },
   },
   pine: {
     file: 'models/props/pine.glb',
     fitAxis: 'y',
-    size: 5,
+    size: 4.5,
     colors: { leafsDark: 0x2c5040, woodBarkDark: 0x4a3528 },
   },
   pillar: {
@@ -149,6 +154,37 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     size: 0.8,
     colors: { grass: 0x47703a },
   },
+  pebble: {
+    file: 'models/props/pebble.glb',
+    fitAxis: 'y',
+    size: 0.3,
+    colors: { stone: 0x6b7078 },
+  },
+  grassTuft: {
+    file: 'models/props/grass_tuft.glb',
+    fitAxis: 'y',
+    size: 0.4,
+    colors: { grass: 0x5d8a3c },
+  },
+  // One unit tall, so that the scale of a cliff is its height.
+  cliffRidge: {
+    file: 'models/props/cliff_ridge.glb',
+    fitAxis: 'y',
+    size: 1,
+    colors: { stone: 0x6d7276, _defaultMat: 0x585d62 },
+  },
+  cliffCrag: {
+    file: 'models/props/cliff_crag.glb',
+    fitAxis: 'y',
+    size: 1,
+    colors: { stone: 0x74736e, _defaultMat: 0x5c5b57 },
+  },
+  cliffBoulder: {
+    file: 'models/props/cliff_boulder.glb',
+    fitAxis: 'y',
+    size: 1,
+    colors: { stone: 0x676d6c, _defaultMat: 0x535857 },
+  },
 };
 
 /** Material of the player model that takes the character's color. */
@@ -157,7 +193,7 @@ export const PLAYER_TINT_MATERIAL = 'Character_Main';
 /** Where the player holds the weapon, relative to a bone of the player model. */
 export const PLAYER_WEAPON_MOUNT = {
   bone: 'Index1R',
-  position: [0.292, 0.117, -0.057], // Units.
+  position: [0.35, 0.14, -0.068], // Units.
   rotation: [1.501, -0.518, 1.327], // Euler angles in radians.
 } as const;
 

@@ -257,7 +257,13 @@ const startRun = (character: CharacterDefinition): void => {
   );
   game.addUpdater(orbitCamera);
   game.addUpdater(
-    new OcclusionSystem(orbitCamera.camera, player, arena.terrain, arena.platforms),
+    new OcclusionSystem(
+      orbitCamera.camera,
+      player,
+      arena.terrain,
+      arena.platforms,
+      arena.cutaway,
+    ),
   );
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);

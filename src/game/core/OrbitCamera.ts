@@ -17,7 +17,8 @@ import type { CameraSettings } from './CameraSettings';
 import type { Input } from './Input';
 
 const NEAR = 0.1;
-const FAR = 200;
+/** Beyond the mountains at the horizon, see `MOUNTAIN_RANGES`. */
+const FAR = 400;
 /** Smoothing of the followed position and the zoom; higher is faster. */
 const FOLLOW_SHARPNESS = 8;
 /** Much higher, because a view that visibly trails the mouse feels sluggish. */

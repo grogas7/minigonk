@@ -40,7 +40,7 @@ Made for this project from synthesized noise and tones, without any third-party 
 3D MODELS
 
 All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified. The
-colors of the props and of the shooter are changed when the game loads them.
+colors of the props, the cliffs and the shooter are changed when the game loads them.
 
 Quaternius (https://quaternius.com), downloaded from Poly Pizza
   monsters/slime      Green Blob         https://poly.pizza/m/y4kJh8EeYS  (also the shooter)
@@ -59,13 +59,20 @@ Nature Kit 2.1, Kenney (https://opengameart.org/content/nature-kit)
   props/pine          tree_pineRoundA
   props/pillar        statue_column
   props/bush          plant_bushDetailed
+  props/pebble        stone_smallTopA
+  props/grass_tuft    grass_large
+  props/cliff_ridge   stone_tallA
+  props/cliff_crag    stone_tallB
+  props/cliff_boulder stone_tallJ
 
 
 TEXTURES
 
 All textures are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) from ambientCG. Only
-the color maps are used, scaled down to 512 x 512.
+the color maps are used, scaled down to 512 x 512, except for the meadow with 1024 x 1024.
 
   grass         Grass001           https://ambientcg.com/view?id=Grass001
   sand          Ground054          https://ambientcg.com/view?id=Ground054
   stone         PavingStones138    https://ambientcg.com/view?id=PavingStones138
+  meadow        Ground037          https://ambientcg.com/view?id=Ground037
+  rock          Rock023            https://ambientcg.com/view?id=Rock023

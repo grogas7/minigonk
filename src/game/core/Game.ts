@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { EXPOSURE } from '../data/graphics';
+import { PostProcessing } from './PostProcessing';
 
 const MAX_PIXEL_RATIO = 2;
 
@@ -15,6 +17,7 @@ export class Game {
   readonly scene = new THREE.Scene();
 
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly postProcessing: PostProcessing;
   private readonly updaters: Updater[] = [];
   private camera: THREE.PerspectiveCamera | null = null;
   private frameId: number | null = null;
@@ -24,10 +27,18 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.shadowMap.enabled = true;
+    // Soft too: three.js has dropped `PCFSoftShadowMap` in favor of this one.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = EXPOSURE;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.postProcessing = new PostProcessing(this.renderer, this.scene);
   }
 
   setCamera(camera: THREE.PerspectiveCamera): void {
     this.camera = camera;
+    this.postProcessing.setCamera(camera);
     this.resize();
   }
 
@@ -94,7 +105,7 @@ export class Game {
       this.runUpdaters(dt);
     }
     if (this.camera) {
-      this.renderer.render(this.scene, this.camera);
+      this.postProcessing.render(dt);
     }
   };
 
@@ -113,8 +124,10 @@ export class Game {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
     }
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    this.renderer.setPixelRatio(pixelRatio);
     // The CSS controls the displayed size, so only the drawing buffer is updated.
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.postProcessing.setSize(window.innerWidth, window.innerHeight, pixelRatio);
   };
 }

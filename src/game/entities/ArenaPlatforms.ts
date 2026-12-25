@@ -1,62 +1,84 @@
 import * as THREE from 'three';
+import type { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetLoader } from '../core/AssetLoader';
 import {
   GROUND_HEIGHT,
-  PLATFORM_EDGE_COLOR,
-  PLATFORM_EDGE_WIDTH,
+  GROUNDS,
+  PLATFORM_COLORS,
   PLATFORM_FADE_SHARPNESS,
   PLATFORM_FADED_OPACITY,
-  PLATFORM_POST_WIDTH,
-  PLATFORM_SHADOW_MARGIN,
-  PLATFORM_SHADOW_OPACITY,
+  PLATFORM_PILLAR_RADIUS,
+  PLATFORM_ROUGHNESS,
+  PLATFORM_SEED,
   PLATFORM_TEXTURE,
   PLATFORM_THICKNESS,
-  PLATFORM_TILE_SIZE,
   PLATFORMS,
-  RAMP_COLOR,
 } from '../data/arena';
 import type { PlatformDefinition } from '../data/arena';
+import { createNoise } from './createNoise';
+import { levelAt } from './Terrain';
 import type { Surface, Terrain } from './Terrain';
 
-/** Above the grid, to avoid z-fighting with it. */
-const SHADOW_HEIGHT = 0.02;
-/** How far the edges stand out from the faces they frame. */
-const EDGE_RELIEF = 0.03;
+/** Length of the triangles' sides. Large ones look hewn, like the models of the rocks. */
+const FACET_SIZE = 0.55; // Units.
+/** How far the corners of the triangles on top are moved. */
+const GRID_JITTER = 0.17; // Units.
+/** Units from one bump to the next, roughly. */
+const BUMP_SIZE = 1.1;
+/** Bumps on the surfaces that the player walks on. Low, because the feet ignore them. */
+const TOP_ROUGHNESS = 0.04; // Units.
+/** How deep ramps and pillars reach into the ground, which is not quite level. */
+const FOUNDATION = 0.3; // Units.
+/** How much the lower end of a ramp widens. */
+const RAMP_TALUS = 0.3; // Units.
+const PILLAR_SIDES = 7;
+const PILLAR_ROWS = 6;
+/** Extra radius of a pillar at its ends, as a share of its radius in the middle. */
+const PILLAR_TOP_FLARE = 1.1;
+const PILLAR_FOOT_FLARE = 0.4;
 
 type PlatformMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
-/** The visible platforms and ramps, with one draw call each and one for all shadows. */
+const COLORS = {
+  grass: new THREE.Color(PLATFORM_COLORS.grass),
+  moss: new THREE.Color(PLATFORM_COLORS.moss),
+  rock: new THREE.Color(PLATFORM_COLORS.rock),
+  darkRock: new THREE.Color(PLATFORM_COLORS.darkRock),
+  path: new THREE.Color(PLATFORM_COLORS.path),
+};
+/** Reused for every triangle. */
+const color = new THREE.Color();
+
+/**
+ * The visible platforms and ramps: rock arches with grass on top, and rocky slopes. The rocks
+ * follow the surfaces of `Terrain`, which alone decide where the player stands. Each platform
+ * has one draw call.
+ */
 export class ArenaPlatforms {
   readonly root = new THREE.Group();
 
   private readonly meshes = new Map<PlatformDefinition, PlatformMesh>();
-  private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
   constructor(assets: AssetLoader, terrain: Terrain) {
     const map = assets.getGroundTexture(PLATFORM_TEXTURE);
+    const noise = createNoise(PLATFORM_SEED);
     for (const platform of PLATFORMS) {
-      const surfaces = terrain.surfaces.filter((surface) => surface.platform === platform);
+      const parts = terrain.surfaces
+        .filter((surface) => surface.platform === platform)
+        .flatMap((surface) =>
+          surface.rampDirection ? [createRamp(surface, noise)] : createArch(surface, noise),
+        );
       const mesh = new THREE.Mesh(
-        merge(surfaces.flatMap((surface) => createParts(surface))),
+        merge(parts),
         // Always transparent: switching it on for a fade would recompile the shader.
         new THREE.MeshStandardMaterial({ map, vertexColors: true, transparent: true }),
       );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       this.meshes.set(platform, mesh);
       this.root.add(mesh);
     }
-    this.shadow = new THREE.Mesh(
-      merge(terrain.surfaces.map(createShadow)),
-      new THREE.MeshBasicMaterial({
-        color: 0x000000,
-        transparent: true,
-        opacity: PLATFORM_SHADOW_OPACITY,
-        depthWrite: false,
-      }),
-    );
-    // Before the platforms, which are sorted among the transparent objects too.
-    this.shadow.renderOrder = -1;
-    this.root.add(this.shadow);
   }
 
   /** Moves the opacity of a platform toward the one it has when it hides the player, or not. */
@@ -71,145 +93,202 @@ export class ArenaPlatforms {
 
   /** The texture belongs to the AssetLoader. */
   dispose(): void {
-    for (const { geometry, material } of [...this.meshes.values(), this.shadow]) {
+    for (const { geometry, material } of this.meshes.values()) {
       geometry.dispose();
       material.dispose();
     }
   }
 }
 
-function createParts(surface: Surface): THREE.BufferGeometry[] {
-  return surface.rampDirection ? createRamp(surface) : createPlatform(surface);
-}
-
-/** A slab on four posts, so that enemies underneath stay visible. */
-function createPlatform({ platform, minX, maxX, minZ, maxZ }: Surface): THREE.BufferGeometry[] {
-  const { height, color } = platform;
-  const bottom = height - PLATFORM_THICKNESS;
-  const parts = [paint(createBox(minX, maxX, bottom, height, minZ, maxZ), color)];
-  for (const x of [minX, maxX - PLATFORM_POST_WIDTH]) {
-    for (const z of [minZ, maxZ - PLATFORM_POST_WIDTH]) {
-      parts.push(
-        paint(
-          createBox(
-            x,
-            x + PLATFORM_POST_WIDTH,
-            GROUND_HEIGHT,
-            bottom,
-            z,
-            z + PLATFORM_POST_WIDTH,
-          ),
-          color,
-        ),
-      );
-    }
-  }
-  const low = bottom - EDGE_RELIEF;
-  const high = height + EDGE_RELIEF;
-  const outer = EDGE_RELIEF;
-  const inner = PLATFORM_EDGE_WIDTH;
-  for (const [x1, x2, z1, z2] of [
-    [minX - outer, maxX + outer, minZ - outer, minZ + inner],
-    [minX - outer, maxX + outer, maxZ - inner, maxZ + outer],
-    [minX - outer, minX + inner, minZ + inner, maxZ - inner],
-    [maxX - inner, maxX + outer, minZ + inner, maxZ - inner],
-  ] as const) {
-    parts.push(paint(createBox(x1, x2, low, high, z1, z2), PLATFORM_EDGE_COLOR));
-  }
-  return parts;
-}
-
-/** A solid wedge with an edge on both sides. */
-function createRamp(surface: Surface): THREE.BufferGeometry[] {
-  const { platform, rampDirection, minX, maxX, minZ, maxZ } = surface;
-  const isAlongX = rampDirection?.x !== 0;
-  const wedge = (x1: number, x2: number, z1: number, z2: number, relief: number, color: number) =>
-    paint(slope(createBox(x1, x2, GROUND_HEIGHT, platform.height, z1, z2), surface, relief), color);
-  const edges = isAlongX
-    ? ([
-        [minX, maxX, minZ - EDGE_RELIEF, minZ + PLATFORM_EDGE_WIDTH],
-        [minX, maxX, maxZ - PLATFORM_EDGE_WIDTH, maxZ + EDGE_RELIEF],
-      ] as const)
-    : ([
-        [minX - EDGE_RELIEF, minX + PLATFORM_EDGE_WIDTH, minZ, maxZ],
-        [maxX - PLATFORM_EDGE_WIDTH, maxX + EDGE_RELIEF, minZ, maxZ],
-      ] as const);
-  return [
-    wedge(minX, maxX, minZ, maxZ, 0, RAMP_COLOR),
-    ...edges.map(([x1, x2, z1, z2]) => wedge(x1, x2, z1, z2, EDGE_RELIEF, PLATFORM_EDGE_COLOR)),
-  ];
-}
-
-function createBox(
-  minX: number,
-  maxX: number,
-  minY: number,
-  maxY: number,
-  minZ: number,
-  maxZ: number,
-): THREE.BufferGeometry {
-  return new THREE.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ).translate(
-    (minX + maxX) / 2,
-    (minY + maxY) / 2,
-    (minZ + maxZ) / 2,
+/** A slab of rock on four pillars, because enemies walk underneath and must stay visible. */
+function createArch(surface: Surface, noise: SimplexNoise): THREE.BufferGeometry[] {
+  const { platform, minX, maxX, minZ, maxZ } = surface;
+  const radius = Math.min(platform.width, platform.depth) * PLATFORM_PILLAR_RADIUS;
+  const inset = radius * 1.2;
+  const pillars = [minX + inset, maxX - inset].flatMap((x) =>
+    [minZ + inset, maxZ - inset].map((z) => createPillar(x, z, radius, platform.height, noise)),
+  );
+  return [createSlab(surface, noise), ...pillars].map((part) =>
+    finish(part, noise, ({ y }, normalY, bump) => {
+      if (normalY > 0.6 && y > platform.height - PLATFORM_THICKNESS / 2) {
+        return bump > 0
+          ? color.lerpColors(COLORS.grass, COLORS.rock, bump * 0.7)
+          : color.lerpColors(COLORS.grass, COLORS.moss, -bump * 1.4);
+      }
+      return color.lerpColors(COLORS.darkRock, COLORS.rock, bump * 0.7 + 0.5);
+    }),
   );
 }
 
-/** Lowers the upper corners of a box at the foot of the ramp. */
-function slope(
-  box: THREE.BufferGeometry,
-  { platform, rampDirection, minX, maxX, minZ, maxZ }: Surface,
-  relief: number,
-): THREE.BufferGeometry {
-  if (!rampDirection) {
-    return box;
-  }
-  const centerX = (minX + maxX) / 2;
-  const centerZ = (minZ + maxZ) / 2;
-  const position = box.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    if (position.getY(i) < platform.height) {
-      continue;
+function createSlab(surface: Surface, noise: SimplexNoise): THREE.BufferGeometry {
+  const { platform, minX, maxX, minZ, maxZ } = surface;
+  const top = platform.height;
+  const bottom = top - PLATFORM_THICKNESS;
+  return displace(createGrid(surface, bottom, top, 2), (point) => {
+    const bump = bumpAt(noise, point);
+    const share = (point.y - bottom) / PLATFORM_THICKNESS;
+    const sideX = sideOf(point.x, minX, maxX);
+    const sideZ = sideOf(point.z, minZ, maxZ);
+    if (sideX === 0 && sideZ === 0) {
+      // Breaks up the squares of the grid.
+      const angle = noise.noise(point.x * 9, point.z * 9) * Math.PI;
+      point.x += Math.cos(angle) * GRID_JITTER;
+      point.z += Math.sin(angle) * GRID_JITTER;
     }
-    const towardFoot =
-      (position.getX(i) - centerX) * rampDirection.x +
-      (position.getZ(i) - centerZ) * rampDirection.z;
-    position.setY(i, (towardFoot > 0 ? GROUND_HEIGHT : platform.height) + relief);
-  }
-  box.computeVertexNormals();
-  return box;
+    // The middle of the edge sticks out the most, and the corners not at all.
+    const relief =
+      sideX !== 0 && sideZ !== 0
+        ? -PLATFORM_ROUGHNESS * 0.4
+        : PLATFORM_ROUGHNESS * (0.55 + 0.45 * bump) * (1 - 0.6 * Math.abs(share - 0.5) * 2);
+    point.x += sideX * relief;
+    point.z += sideZ * relief;
+    point.y += bump * (share === 1 ? TOP_ROUGHNESS : PLATFORM_ROUGHNESS * 0.4);
+  });
 }
 
-/** Colors the whole part, and lays the texture over it in world units. */
-function paint(geometry: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+/** Widens toward both ends, so that neighbors form an arch below the slab. */
+function createPillar(
+  x: number,
+  z: number,
+  radius: number,
+  height: number,
+  noise: SimplexNoise,
+): THREE.BufferGeometry {
+  const top = height - PLATFORM_THICKNESS / 2;
+  const bottom = GROUND_HEIGHT - FOUNDATION;
+  const cylinder = new THREE.CylinderGeometry(
+    radius,
+    radius,
+    top - bottom,
+    PILLAR_SIDES,
+    PILLAR_ROWS,
+    true,
+  ).translate(x, (top + bottom) / 2, z);
+  return displace(cylinder, (point) => {
+    const fromMiddle = ((point.y - bottom) / (top - bottom)) * 2 - 1;
+    const flare = fromMiddle > 0 ? PILLAR_TOP_FLARE : PILLAR_FOOT_FLARE;
+    const width = 1 + flare * Math.abs(fromMiddle) ** 2.5 + 0.25 * bumpAt(noise, point);
+    point.x = x + (point.x - x) * width;
+    point.z = z + (point.z - z) * width;
+  });
+}
+
+/** A solid slope that widens toward the ground. */
+function createRamp(surface: Surface, noise: SimplexNoise): THREE.BufferGeometry {
+  const { platform, minX, maxX, minZ, maxZ, rampDirection } = surface;
+  const isAlongX = rampDirection?.x !== 0;
+  const grid = createGrid(surface, 0, 1, Math.ceil(platform.height / FACET_SIZE / 1.5));
+  const ramp = displace(grid, (point) => {
+    // Y goes from the ground to the slope here, whatever the height of the slope is.
+    const share = point.y;
+    const level = levelAt(surface, point.x, point.z);
+    const bottom = GROUND_HEIGHT - FOUNDATION;
+    point.y = bottom + (level - bottom) * share;
+    const bump = bumpAt(noise, point);
+    // Only the sides: the ends belong to the platform and to the ground.
+    const side = isAlongX ? sideOf(point.z, minZ, maxZ) : sideOf(point.x, minX, maxX);
+    const relief =
+      (PLATFORM_ROUGHNESS * (0.4 + 0.6 * bump) + RAMP_TALUS * (1 - share)) *
+      Math.min(1, (level - GROUND_HEIGHT) / 1.5);
+    if (isAlongX) {
+      point.z += side * relief;
+    } else {
+      point.x += side * relief;
+    }
+    point.y += share === 1 ? bump * TOP_ROUGHNESS : 0;
+  });
+  return finish(ramp, noise, (_point, normalY, bump) => {
+    return normalY > 0.6
+      ? color.lerpColors(COLORS.path, COLORS.rock, Math.max(0, bump))
+      : color.lerpColors(COLORS.darkRock, COLORS.rock, bump * 0.7 + 0.5);
+  });
+}
+
+/** A box over the surface, divided into squares of about `FACET_SIZE`. */
+function createGrid(
+  { minX, maxX, minZ, maxZ }: Surface,
+  bottom: number,
+  top: number,
+  rows: number,
+): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(
+    maxX - minX,
+    top - bottom,
+    maxZ - minZ,
+    Math.ceil((maxX - minX) / FACET_SIZE),
+    rows,
+    Math.ceil((maxZ - minZ) / FACET_SIZE),
+  ).translate((minX + maxX) / 2, (bottom + top) / 2, (minZ + maxZ) / 2);
+}
+
+/**
+ * Moves every vertex. `move` may only depend on the position: the faces have vertices of
+ * their own along common edges, and gaps would open between them otherwise.
+ */
+function displace(
+  geometry: THREE.BufferGeometry,
+  move: (point: THREE.Vector3) => void,
+): THREE.BufferGeometry {
   const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const uv = geometry.getAttribute('uv');
-  const color = new THREE.Color(hex);
-  const colors = new Float32Array(position.count * 3);
+  const point = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
-    color.toArray(colors, i * 3);
-    const isFlat = Math.abs(normal.getY(i)) > 0.5;
-    const facesX = Math.abs(normal.getX(i)) > 0.5;
-    uv.setXY(
-      i,
-      (!isFlat && facesX ? position.getZ(i) : position.getX(i)) / PLATFORM_TILE_SIZE,
-      (isFlat ? position.getZ(i) : position.getY(i)) / PLATFORM_TILE_SIZE,
-    );
+    move(point.fromBufferAttribute(position, i));
+    position.setXYZ(i, point.x, point.y, point.z);
+  }
+  return geometry;
+}
+
+/** Gives every triangle a flat shade, a single color and the texture in world units. */
+function finish(
+  source: THREE.BufferGeometry,
+  noise: SimplexNoise,
+  colorOf: (center: Readonly<THREE.Vector3>, normalY: number, bump: number) => THREE.Color,
+): THREE.BufferGeometry {
+  // Without shared vertices, every triangle has its own normal.
+  const geometry = source.toNonIndexed();
+  source.dispose();
+  geometry.computeVertexNormals();
+  const { tileSize } = GROUNDS[PLATFORM_TEXTURE];
+  const position = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
+  const colors = new Float32Array(position.count * 3);
+  const center = new THREE.Vector3();
+  const corner = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let first = 0; first < position.count; first += 3) {
+    center.set(0, 0, 0);
+    for (let i = first; i < first + 3; i++) {
+      center.add(corner.fromBufferAttribute(position, i));
+    }
+    center.divideScalar(3);
+    normal.fromBufferAttribute(normals, first);
+    const shade = colorOf(center, normal.y, bumpAt(noise, center));
+    const isFlat = Math.abs(normal.y) > 0.6;
+    const facesX = Math.abs(normal.x) > Math.abs(normal.z);
+    for (let i = first; i < first + 3; i++) {
+      corner.fromBufferAttribute(position, i);
+      uv.setXY(
+        i,
+        (!isFlat && facesX ? corner.z : corner.x) / tileSize,
+        (isFlat ? corner.z : corner.y) / tileSize,
+      );
+      shade.toArray(colors, i * 3);
+    }
   }
   return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-function createShadow({ rampDirection, minX, maxX, minZ, maxZ }: Surface): THREE.BufferGeometry {
-  const margin = PLATFORM_SHADOW_MARGIN;
-  // Shifted away from the platform, whose own shadow already reaches this far.
-  const shiftX = (rampDirection?.x ?? 0) * margin;
-  const shiftZ = (rampDirection?.z ?? 0) * margin;
-  const extraX = shiftX === 0 ? margin * 2 : 0;
-  const extraZ = shiftZ === 0 ? margin * 2 : 0;
-  return new THREE.PlaneGeometry(maxX - minX + extraX, maxZ - minZ + extraZ)
-    .rotateX(-Math.PI / 2)
-    .translate((minX + maxX) / 2 + shiftX, SHADOW_HEIGHT, (minZ + maxZ) / 2 + shiftZ);
+/** Between -1 and 1. */
+function bumpAt(noise: SimplexNoise, { x, y, z }: Readonly<THREE.Vector3>): number {
+  return noise.noise3d(x / BUMP_SIZE, y / BUMP_SIZE, z / BUMP_SIZE);
+}
+
+/** -1 or 1 at the lower or upper limit, 0 in between. */
+function sideOf(value: number, min: number, max: number): number {
+  // The vertices went through 32 bits, which the limits have not.
+  const tolerance = 0.001;
+  return value < min + tolerance ? -1 : value > max - tolerance ? 1 : 0;
 }
 
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {

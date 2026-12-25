@@ -1,7 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { Input } from '../core/Input';
 import type { OrbitCamera } from '../core/OrbitCamera';
-import { GROUND_HEIGHT, RAMP_SLOPE } from '../data/arena';
+import { RAMP_SLOPE } from '../data/arena';
 import { DASH_TRAIL_INTERVAL } from '../data/effects';
 import {
   DASH_COOLDOWN,
@@ -22,7 +22,10 @@ import type { Terrain } from '../entities/Terrain';
 
 const MAX_DT = 1 / 30;
 
-/** Walks, dashes, jumps and hovers the player. Walls, props and the sides of platforms are up to BoundarySystem. */
+/**
+ * Walks, dashes, jumps and hovers the player. The edge of the arena, props and the sides of
+ * platforms are up to BoundarySystem.
+ */
 export class MovementSystem {
   private readonly player: Player;
   private readonly input: Input;
@@ -161,7 +164,9 @@ export class MovementSystem {
     const { player } = this;
     const { x, z } = player.position;
     const surface = this.terrain.findSurface(x, z, FOOT_RADIUS, maxLevel, maxLevel + climb);
-    player.groundLevel = surface ? levelAt(surface, x, z) : GROUND_HEIGHT;
+    player.groundLevel = surface
+      ? levelAt(surface, x, z)
+      : this.terrain.groundLevelAt(x, z);
     player.platform = surface?.platform ?? null;
   }
 

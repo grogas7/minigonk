@@ -54,7 +54,7 @@ export class PickupSystem {
 
   private readonly dropXp = (enemy: Enemy): void => {
     const orb = this.pool.pop() ?? new XpOrb();
-    orb.reset(enemy.xp, enemy.position);
+    orb.reset(enemy.xp, enemy.position, enemy.groundLevel);
     this.active.push(orb);
     this.scene.add(orb.mesh);
   };

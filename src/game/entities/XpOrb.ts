@@ -15,10 +15,10 @@ export class XpOrb {
     return this.mesh.position;
   }
 
-  /** Prepares a new or pooled orb, resting on the ground plane. */
-  reset(xp: number, origin: THREE.Vector3): void {
+  /** Prepares a new or pooled orb, resting on the ground at `groundLevel`. */
+  reset(xp: number, origin: THREE.Vector3, groundLevel: number): void {
     this.xp = xp;
-    this.position.set(origin.x, XP_ORB_RADIUS, origin.z);
+    this.position.set(origin.x, groundLevel + XP_ORB_RADIUS, origin.z);
     this.alive = true;
   }
 }

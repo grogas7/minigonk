@@ -1,5 +1,21 @@
-import { GROUND_HEIGHT, PLATFORMS, RAMP_SLOPE, RAMP_WIDTH } from '../data/arena';
+import { MathUtils } from 'three';
+import {
+  ARENA_SIZE,
+  GROUND_HEIGHT,
+  PLATFORMS,
+  RAMP_SLOPE,
+  RAMP_WIDTH,
+  TERRAIN_FLAT_MARGIN,
+  TERRAIN_HEIGHT,
+  TERRAIN_HILL_SIZE,
+  TERRAIN_MARGIN,
+  TERRAIN_SEED,
+  TERRAIN_SEGMENTS,
+} from '../data/arena';
 import type { PlatformDefinition, RampSide } from '../data/arena';
+import { PLAYER_START } from '../data/player';
+import { createNoise } from './createNoise';
+import { HeightField } from './HeightField';
 
 /** A rectangle on the ground plane. */
 export type Rect = {
@@ -29,6 +45,13 @@ export type Surface = Rect & {
 /** The shape of everything the player can stand on. The props are not part of it. */
 export class Terrain {
   readonly surfaces: readonly Surface[] = PLATFORMS.flatMap(createSurfaces);
+  /** The hills, relative to `GROUND_HEIGHT`. */
+  readonly hills = createHills(this.surfaces);
+
+  /** Height of the ground, not counting platforms and ramps. */
+  groundLevelAt(x: number, z: number): number {
+    return GROUND_HEIGHT + this.hills.at(x, z);
+  }
 
   /**
    * The surface under someone at this position, or null for the ground. Surfaces above
@@ -88,6 +111,28 @@ export function distanceToRect(rect: Rect, x: number, z: number): number {
     Math.max(rect.minX - x, 0, x - rect.maxX),
     Math.max(rect.minZ - z, 0, z - rect.maxZ),
   );
+}
+
+function createHills(surfaces: readonly Surface[]): HeightField {
+  const noise = createNoise(TERRAIN_SEED);
+  const size = ARENA_SIZE + 2 * TERRAIN_MARGIN;
+  // One square before the edge, so that the hills meet the flat ground around them.
+  const edge = size / 2 - size / TERRAIN_SEGMENTS;
+  return new HeightField(size, TERRAIN_SEGMENTS, (x, z) => {
+    // Level around the platforms, or they and the feet of their ramps would hang in the air.
+    let flatDistance = Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z);
+    for (const surface of surfaces) {
+      flatDistance = Math.min(flatDistance, distanceToRect(surface, x, z));
+    }
+    const edgeDistance = edge - Math.max(Math.abs(x), Math.abs(z));
+    const strength =
+      // Flat for a whole square of the grid, or its far corners would lift the near ones.
+      MathUtils.smoothstep(flatDistance, size / TERRAIN_SEGMENTS, TERRAIN_FLAT_MARGIN) *
+      MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN);
+    const large = noise.noise(x / TERRAIN_HILL_SIZE, z / TERRAIN_HILL_SIZE);
+    const small = noise.noise((x * 2.7) / TERRAIN_HILL_SIZE, (z * 2.7) / TERRAIN_HILL_SIZE);
+    return TERRAIN_HEIGHT * strength * (large * 0.8 + small * 0.2);
+  });
 }
 
 function createSurfaces(platform: PlatformDefinition): Surface[] {

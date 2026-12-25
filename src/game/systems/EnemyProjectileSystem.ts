@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import {
   ENEMY_PROJECTILE_COLOR,
+  ENEMY_PROJECTILE_GLOW,
   ENEMY_PROJECTILE_RADIUS,
   MAX_ENEMY_PROJECTILES,
 } from '../data/enemies';
@@ -19,7 +20,9 @@ export class EnemyProjectileSystem {
   private readonly events: EventBus<GameEvents>;
   private readonly geometry = new THREE.SphereGeometry(ENEMY_PROJECTILE_RADIUS, 10, 8);
   // Unlit, so that shots stand out from the ground on every side.
-  private readonly material = new THREE.MeshBasicMaterial({ color: ENEMY_PROJECTILE_COLOR });
+  private readonly material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(ENEMY_PROJECTILE_COLOR).multiplyScalar(ENEMY_PROJECTILE_GLOW),
+  });
   private readonly mesh = new THREE.InstancedMesh(
     this.geometry,
     this.material,

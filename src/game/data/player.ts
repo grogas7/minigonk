@@ -1,6 +1,6 @@
 import { GROUND_HEIGHT } from './arena';
 
-export const PLAYER_SIZE = 1;
+export const PLAYER_SIZE = 1.2;
 
 // Half the size on Y so the cube rests on the ground plane.
 export const PLAYER_START = { x: 0, y: GROUND_HEIGHT + PLAYER_SIZE / 2, z: 0 };
@@ -40,5 +40,5 @@ export const HOVER_BOB_SPEED = 14; // Radians per second.
 export const PLAYER_POSE_SHARPNESS = 18;
 
 export const HOVER_RING_COLOR = 0x66ddff;
-export const HOVER_RING_RADIUS = 0.55; // Units.
-export const HOVER_RING_THICKNESS = 0.05; // Units.
+export const HOVER_RING_RADIUS = 0.66; // Units.
+export const HOVER_RING_THICKNESS = 0.06; // Units.

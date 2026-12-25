@@ -36,7 +36,7 @@ export const SLIME: EnemyDefinition = {
   damage: 5,
   contactDamageInterval: 0,
   color: 0x66aa44,
-  size: 0.8,
+  size: 0.96,
   xp: 1,
   coins: 1,
 };
@@ -50,7 +50,7 @@ export const RUNNER: EnemyDefinition = {
   damage: 3,
   contactDamageInterval: 0,
   color: 0xcc4477,
-  size: 0.5,
+  size: 0.6,
   xp: 1,
   coins: 1,
 };
@@ -64,7 +64,7 @@ export const TANK: EnemyDefinition = {
   damage: 10,
   contactDamageInterval: 0,
   color: 0xbbddee,
-  size: 1.4,
+  size: 1.68,
   xp: 3,
   coins: 3,
 };
@@ -78,7 +78,7 @@ export const SHOOTER: EnemyDefinition = {
   damage: 6,
   contactDamageInterval: 0,
   color: 0xcc44cc,
-  size: 0.9,
+  size: 1.08,
   xp: 2,
   coins: 2,
   ranged: { attackRange: 10, attackCooldown: 2, projectileDamage: 4, projectileSpeed: 8 },
@@ -93,7 +93,7 @@ export const BOSS: EnemyDefinition = {
   damage: 15,
   contactDamageInterval: 1,
   color: 0xcc2222,
-  size: 2,
+  size: 2.4,
   xp: 20,
   coins: 20,
 };
@@ -126,6 +126,8 @@ export const ORBIT_LEAD = 0.5; // Radians.
 
 export const ENEMY_PROJECTILE_RADIUS = 0.2; // Units.
 export const ENEMY_PROJECTILE_COLOR = 0xff2a1a;
+/** Brightness of the projectiles. Red alone is too dark to reach the threshold of the bloom. */
+export const ENEMY_PROJECTILE_GLOW = 3.5;
 /** No enemy shoots while this many projectiles are in the air. */
 export const MAX_ENEMY_PROJECTILES = 256;
 
