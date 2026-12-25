@@ -2,6 +2,7 @@ import type { Vector3 } from 'three';
 import type { CameraShake } from '../data/effects';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { Enemy } from './Enemy';
+import type { EnemyProjectile } from './EnemyProjectile';
 import type { Player } from './Player';
 import type { Projectile } from './Projectile';
 import type { XpOrb } from './XpOrb';
@@ -50,10 +51,14 @@ export type PlayerDash = Readonly<Pick<Player, 'position'>>;
 
 export type GameEvents = {
   'boss:spawned': Enemy;
+  /** Repeated with every step that makes the boss stronger. */
+  'boss:enraged': Enemy;
   'camera:shake': CameraShake;
   'damage:dealt': DamageDealt;
+  'elite:spawned': Enemy;
   'enemy:contacted': EnemyContact;
   'enemy:died': Enemy;
+  'enemy:fired': EnemyProjectile;
   'pickup:collected': PickupCollected;
   'player:damaged': PlayerHealth;
   'player:dashed': PlayerDash;
@@ -66,6 +71,7 @@ export type GameEvents = {
   /** Follows from a level-up, whose choice it replaces. */
   'player:evolve': PlayerEvolution;
   'projectile:fired': ProjectileFired;
+  /** Also of an enemy's projectile, on the player or a wall. */
   'projectile:hit': ProjectileHit;
   'stats:changed': GameStats;
 };

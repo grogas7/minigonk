@@ -1,4 +1,4 @@
-import { BOSS, RUNNER, SLIME, TANK } from './enemies';
+import { BOSS, RUNNER, SHOOTER, SLIME, TANK } from './enemies';
 import type { EnemyDefinition } from './enemies';
 
 export type WaveDefinition = {
@@ -20,17 +20,21 @@ type EnemyMix = {
   readonly slime: number;
   readonly runner: number;
   readonly tank: number;
+  readonly shooter: number;
 };
 
-const FIRST_MIX: EnemyMix = { startTime: 0, slime: 1, runner: 0, tank: 0 };
+const FIRST_MIX: EnemyMix = { startTime: 0, slime: 1, runner: 0, tank: 0, shooter: 0 };
 
 /** Timed separately from the waves, because the two change at different moments. */
 const LATER_MIXES: readonly EnemyMix[] = [
-  { startTime: 90, slime: 0.7, runner: 0.3, tank: 0 },
-  { startTime: 180, slime: 0.5, runner: 0.3, tank: 0.2 },
-  { startTime: 360, slime: 0.4, runner: 0.3, tank: 0.3 },
+  { startTime: 90, slime: 0.7, runner: 0.3, tank: 0, shooter: 0 },
+  // The shooters take their share evenly from the other types.
+  { startTime: 120, slime: 0.595, runner: 0.255, tank: 0, shooter: 0.15 },
+  { startTime: 180, slime: 0.425, runner: 0.255, tank: 0.17, shooter: 0.15 },
+  { startTime: 240, slime: 0.4, runner: 0.24, tank: 0.16, shooter: 0.2 },
+  { startTime: 360, slime: 0.32, runner: 0.24, tank: 0.24, shooter: 0.2 },
   // The last mix stays for the rest of the run, so that every type keeps appearing.
-  { startTime: 420, slime: 0.3, runner: 0.3, tank: 0.4 },
+  { startTime: 420, slime: 0.24, runner: 0.24, tank: 0.32, shooter: 0.2 },
 ];
 
 /** The hand-tuned opening. Once it is over, `waveAt` keeps raising the difficulty. */
@@ -94,7 +98,10 @@ export function enemyAt(time: number, roll: number): EnemyDefinition {
   if (roll < mix.tank) {
     return TANK;
   }
-  return roll < mix.tank + mix.runner ? RUNNER : SLIME;
+  if (roll < mix.tank + mix.runner) {
+    return RUNNER;
+  }
+  return roll < mix.tank + mix.runner + mix.shooter ? SHOOTER : SLIME;
 }
 
 /** Factor on the HP of a regular enemy spawned at `time`. Bosses grow on their own. */

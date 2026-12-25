@@ -2,6 +2,7 @@ export type ModelId =
   | 'slime'
   | 'runner'
   | 'tank'
+  | 'shooter'
   | 'boss'
   | 'player'
   | 'blaster'
@@ -67,6 +68,17 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     brightness: 1.5,
     fitAxis: 'y',
     size: 1.4,
+    idleClip: IDLE,
+    walkClip: WALK,
+  },
+  // The slime in another color.
+  shooter: {
+    file: 'models/monsters/slime.glb',
+    mergeParts: true,
+    brightness: 3,
+    colors: { Green_Main: 0x7a2a7a },
+    fitAxis: 'y',
+    size: 1.1,
     idleClip: IDLE,
     walkClip: WALK,
   },

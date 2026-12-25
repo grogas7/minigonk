@@ -1,5 +1,6 @@
 import type { EventBus } from '../core/EventBus';
 import { ARENA_SIZE } from '../data/arena';
+import { ELITE_CHANCE, ELITE_MULTIPLIERS, eliteOf, MAX_ELITES } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import {
   BOSS_INTERVAL,
@@ -50,7 +51,7 @@ export class SpawnSystem {
     this.spawnDueBoss();
 
     this.timeSinceSpawn += clampedDt;
-    const { xpBonus, spawnInterval, maxEnemies } = this.wave;
+    const { spawnInterval, maxEnemies } = this.wave;
     if (this.timeSinceSpawn < spawnInterval) {
       return;
     }
@@ -60,11 +61,7 @@ export class SpawnSystem {
       return;
     }
     this.timeSinceSpawn -= spawnInterval;
-    this.spawn(
-      enemyAt(this.elapsed, Math.random()),
-      xpBonus,
-      enemyHpMultiplierAt(this.elapsed),
-    );
+    this.spawnRegular();
   }
 
   /** Removes an enemy from the list, and keeps it for reuse. */
@@ -96,6 +93,33 @@ export class SpawnSystem {
     this.boss = this.spawn(bossAt(this.nextBossNumber));
     this.nextBossNumber++;
     this.events.emit('boss:spawned', this.boss);
+  }
+
+  private spawnRegular(): void {
+    const definition = enemyAt(this.elapsed, Math.random());
+    const { xpBonus } = this.wave;
+    const hpMultiplier = enemyHpMultiplierAt(this.elapsed);
+    if (Math.random() >= ELITE_CHANCE || this.countElites() >= MAX_ELITES) {
+      this.spawn(definition, xpBonus, hpMultiplier);
+      return;
+    }
+    // The bonus grows too, or elites would be worth less and less compared to the others.
+    const elite = this.spawn(
+      eliteOf(definition),
+      xpBonus * ELITE_MULTIPLIERS.xp,
+      hpMultiplier,
+    );
+    this.events.emit('elite:spawned', elite);
+  }
+
+  private countElites(): number {
+    let count = 0;
+    for (const enemy of this.active) {
+      if (enemy.isElite) {
+        count++;
+      }
+    }
+    return count;
   }
 
   private spawn(definition: EnemyDefinition, xpBonus = 0, hpMultiplier = 1): Enemy {

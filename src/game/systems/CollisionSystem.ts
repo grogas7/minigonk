@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
+import { ENEMY_PROJECTILE_RADIUS } from '../data/enemies';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
+import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { SpawnSystem } from './SpawnSystem';
 
 const MAX_DT = 1 / 30;
@@ -9,18 +11,29 @@ const MAX_DT = 1 / 30;
 /** Applies contact damage itself until CombatSystem exists and takes that over. */
 export class CollisionSystem {
   private readonly spawnSystem: SpawnSystem;
+  private readonly enemyProjectiles: EnemyProjectileSystem;
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
   private readonly burstOrigin = new THREE.Vector3();
 
-  constructor(spawnSystem: SpawnSystem, player: Player, events: EventBus<GameEvents>) {
+  constructor(
+    spawnSystem: SpawnSystem,
+    enemyProjectiles: EnemyProjectileSystem,
+    player: Player,
+    events: EventBus<GameEvents>,
+  ) {
     this.spawnSystem = spawnSystem;
+    this.enemyProjectiles = enemyProjectiles;
     this.player = player;
     this.events = events;
   }
 
   update(dt: number): void {
-    const clampedDt = Math.min(dt, MAX_DT);
+    this.hitWithProjectiles();
+    this.hitWithEnemies(Math.min(dt, MAX_DT));
+  }
+
+  private hitWithEnemies(dt: number): void {
     const { enemies } = this.spawnSystem;
     // Backwards, because despawning removes entries during the loop.
     for (let i = enemies.length - 1; i >= 0; i--) {
@@ -29,7 +42,7 @@ export class CollisionSystem {
         continue;
       }
       // Also runs out of contact, so stepping away does not delay the next hit.
-      enemy.contactCooldown = Math.max(0, enemy.contactCooldown - clampedDt);
+      enemy.contactCooldown = Math.max(0, enemy.contactCooldown - dt);
 
       const dx = enemy.position.x - this.player.position.x;
       const dz = enemy.position.z - this.player.position.z;
@@ -37,16 +50,35 @@ export class CollisionSystem {
       if (dx * dx + dz * dz >= reach * reach || enemy.contactCooldown > 0) {
         continue;
       }
-      const { damage, contactDamageInterval, color } = enemy.definition;
+      const { contactDamageInterval, color } = enemy.definition;
       // The top of the enemy: a burst between the two would be hidden inside the player.
       this.burstOrigin.copy(enemy.position);
       this.burstOrigin.y += enemy.radius;
       this.events.emit('enemy:contacted', { position: this.burstOrigin, color });
-      this.player.takeDamage(damage);
+      this.player.takeDamage(enemy.damage);
       if (contactDamageInterval === 0) {
         this.spawnSystem.despawn(enemy);
       } else {
         enemy.contactCooldown = contactDamageInterval;
+      }
+    }
+  }
+
+  private hitWithProjectiles(): void {
+    const { projectiles } = this.enemyProjectiles;
+    const reach = ENEMY_PROJECTILE_RADIUS + this.player.radius;
+    // Backwards, because despawning removes entries during the loop.
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const projectile = projectiles[i];
+      if (!projectile) {
+        continue;
+      }
+      // Too slow to skip over the player within a frame, so its path is not checked.
+      const dx = projectile.position.x - this.player.position.x;
+      const dz = projectile.position.z - this.player.position.z;
+      if (dx * dx + dz * dz < reach * reach) {
+        this.enemyProjectiles.despawn(projectile);
+        this.player.takeDamage(projectile.damage);
       }
     }
   }

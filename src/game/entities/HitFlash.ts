@@ -1,10 +1,18 @@
 import * as THREE from 'three';
+import { setGlowTint } from './glow';
+
+const tint = new THREE.Color();
 
 /** Briefly shows a whole entity in a single glowing color. */
 export class HitFlash {
   private readonly materials: readonly THREE.MeshStandardMaterial[];
   /** The colors to return to, in the order of the materials. */
-  private readonly originals: readonly { color: THREE.Color; emissive: THREE.Color }[];
+  private readonly originals: readonly {
+    color: THREE.Color;
+    emissive: THREE.Color;
+    /** The color of the material itself, without the tint of a glow. */
+    untinted: THREE.Color;
+  }[];
   private readonly color: THREE.Color;
   private readonly duration: number;
   private timeLeft = 0;
@@ -19,6 +27,7 @@ export class HitFlash {
     this.originals = materials.map((material) => ({
       color: material.color.clone(),
       emissive: material.emissive.clone(),
+      untinted: material.color.clone(),
     }));
     this.color = new THREE.Color(color);
     this.duration = duration;
@@ -31,6 +40,22 @@ export class HitFlash {
       material.color.copy(this.color);
       material.emissive.copy(this.color);
     }
+  }
+
+  /** Changes the glow that the materials have outside of a flash. */
+  setGlow(color: number, intensity: number): void {
+    setGlowTint(tint, color, intensity);
+    this.materials.forEach((material, index) => {
+      const original = this.originals[index];
+      if (original) {
+        original.color.copy(original.untinted).multiply(tint);
+        original.emissive.set(color).multiplyScalar(intensity);
+        if (this.timeLeft <= 0) {
+          material.color.copy(original.color);
+          material.emissive.copy(original.emissive);
+        }
+      }
+    });
   }
 
   stop(): void {

@@ -14,6 +14,8 @@ export class EnemyView {
   private readonly model: AnimatedModel;
   private readonly flash: HitFlash;
   private isFlashing = false;
+  private glowColor = 0;
+  private glowIntensity = 0;
 
   private constructor(modelId: ModelId, model: AnimatedModel) {
     this.modelId = modelId;
@@ -34,7 +36,6 @@ export class EnemyView {
     this.model.stop();
     // The pose of the instances, so that the switch from one does not show.
     this.model.play('idle');
-    // Enemies never stop, so they only stay idle if they have no walk animation.
     this.model.play('walk');
     this.model.randomizePhase();
   }
@@ -47,11 +48,22 @@ export class EnemyView {
     this.object.rotation.y = yaw;
     this.object.scale.setScalar(definition.size);
     this.setFlashing(enemy.isFlashing);
+    this.setGlow(enemy.glowColor, enemy.glowIntensity);
+    this.model.play(enemy.isMoving ? 'walk' : 'idle');
     this.model.update(dt);
   }
 
   dispose(): void {
     this.model.dispose();
+  }
+
+  private setGlow(color: number, intensity: number): void {
+    if (color === this.glowColor && intensity === this.glowIntensity) {
+      return;
+    }
+    this.glowColor = color;
+    this.glowIntensity = intensity;
+    this.flash.setGlow(color, intensity);
   }
 
   /** The enemy times the flash, because it can change its view in the middle of one. */

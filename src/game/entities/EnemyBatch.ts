@@ -3,6 +3,7 @@ import type { AssetLoader } from '../core/AssetLoader';
 import { ENEMY_HIT_FLASH_COLOR } from '../data/effects';
 import type { EnemyDefinition } from '../data/enemies';
 import type { Enemy } from './Enemy';
+import { setGlowTint } from './glow';
 
 const INITIAL_CAPACITY = 128;
 /** Instance colors only multiply, so it takes a huge factor to turn dark colors white. */
@@ -13,10 +14,14 @@ const FALLBACK_GEOMETRY = new THREE.SphereGeometry(0.5, 16, 12).translate(0, 0.5
 
 const NORMAL_COLOR = new THREE.Color(0xffffff);
 const FLASH_COLOR = new THREE.Color(ENEMY_HIT_FLASH_COLOR).multiplyScalar(FLASH_GAIN);
+const tint = new THREE.Color();
 const matrix = new THREE.Matrix4();
 const scale = new THREE.Vector3();
 
-/** Draws any number of motionless enemies of one type with a single draw call. */
+/**
+ * Draws any number of motionless enemies of one type with a single draw call. They share one
+ * glow: elites have batches of their own, and there is never more than one boss.
+ */
 export class EnemyBatch {
   /** Whether the type has a model that could be shown animated instead. */
   readonly hasModel: boolean;
@@ -58,8 +63,10 @@ export class EnemyBatch {
       .scale(scale.setScalar(definition.size))
       .setPosition(position.x, position.y - radius, position.z);
     this.mesh.setMatrixAt(this.count, matrix);
-    this.mesh.setColorAt(this.count, enemy.isFlashing ? FLASH_COLOR : NORMAL_COLOR);
+    setGlowTint(tint, enemy.glowColor, enemy.glowIntensity);
+    this.mesh.setColorAt(this.count, enemy.isFlashing ? FLASH_COLOR : tint);
     this.count++;
+    this.material.emissive.set(enemy.glowColor).multiplyScalar(enemy.glowIntensity);
   }
 
   /** Hands the added instances to the renderer. */

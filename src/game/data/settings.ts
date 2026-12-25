@@ -31,6 +31,9 @@ export type SoundId =
   | 'evolve'
   | 'boss_spawn'
   | 'boss_death'
+  | 'boss_enrage'
+  | 'elite_spawn'
+  | 'enemy_shoot'
   | 'boss_hit'
   | 'ui_click'
   | 'ui_purchase'
@@ -50,6 +53,9 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   evolve: { file: 'sounds/evolve.wav', volume: 0.9, minInterval: 0, delay: 0.25 },
   boss_spawn: { file: 'sounds/boss_spawn.wav', volume: 0.9, minInterval: 0 },
   boss_death: { file: 'sounds/boss_death.wav', volume: 0.9, minInterval: 0 },
+  boss_enrage: { file: 'sounds/boss_enrage.wav', volume: 0.7, minInterval: 0 },
+  elite_spawn: { file: 'sounds/elite_spawn.wav', volume: 0.5, minInterval: 0.1 },
+  enemy_shoot: { file: 'sounds/enemy_shoot.wav', volume: 0.3, minInterval: 0.08 },
   boss_hit: { file: 'sounds/boss_hit.wav', volume: 0.35, minInterval: 0.08 },
   ui_click: { file: 'sounds/ui_click.wav', volume: 0.5, minInterval: 0.05 },
   ui_purchase: { file: 'sounds/ui_purchase.wav', volume: 0.6, minInterval: 0.05 },

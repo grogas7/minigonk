@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
-import { ENEMIES } from '../data/enemies';
+import { BOSS, eliteOf, REGULAR_ENEMIES } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import {
   ANIMATED_ENEMY_DISTANCE,
@@ -26,6 +26,9 @@ export class EnemyRenderSystem {
   private readonly enemies: readonly Enemy[];
   private readonly assets: AssetLoader;
   private readonly batches = new Map<ModelId, EnemyBatch>();
+  /** Apart from the others, because a batch has a single glow. */
+  private readonly eliteBatches = new Map<ModelId, EnemyBatch>();
+  private readonly allBatches: EnemyBatch[] = [];
   /** The enemies that are currently animated. */
   private readonly views = new Map<Enemy, EnemyView>();
   private readonly viewPools = new Map<ModelId, EnemyView[]>();
@@ -50,8 +53,10 @@ export class EnemyRenderSystem {
     this.enemies = enemies;
     this.assets = assets;
     // Prepared now, because baking and compiling them mid-run would cause a hitch.
-    for (const definition of ENEMIES) {
+    this.batchOf(BOSS);
+    for (const definition of REGULAR_ENEMIES) {
       this.batchOf(definition);
+      this.batchOf(eliteOf(definition));
     }
   }
 
@@ -64,7 +69,7 @@ export class EnemyRenderSystem {
       this.viewOf(enemy)?.update(enemy, clampedDt);
     }
 
-    for (const batch of this.batches.values()) {
+    for (const batch of this.allBatches) {
       batch.clear();
     }
     for (const enemy of this.visible) {
@@ -72,7 +77,7 @@ export class EnemyRenderSystem {
         this.batchOf(enemy.definition).add(enemy);
       }
     }
-    for (const batch of this.batches.values()) {
+    for (const batch of this.allBatches) {
       batch.commit();
     }
   }
@@ -81,7 +86,7 @@ export class EnemyRenderSystem {
     for (const view of [...this.views.values(), ...[...this.viewPools.values()].flat()]) {
       view.dispose();
     }
-    for (const batch of this.batches.values()) {
+    for (const batch of this.allBatches) {
       batch.dispose();
     }
   }
@@ -175,10 +180,12 @@ export class EnemyRenderSystem {
   }
 
   private batchOf(definition: EnemyDefinition): EnemyBatch {
-    let batch = this.batches.get(definition.model);
+    const batches = definition.isElite ? this.eliteBatches : this.batches;
+    let batch = batches.get(definition.model);
     if (!batch) {
       batch = new EnemyBatch(this.scene, definition, this.assets);
-      this.batches.set(definition.model, batch);
+      batches.set(definition.model, batch);
+      this.allBatches.push(batch);
     }
     return batch;
   }

@@ -49,18 +49,29 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | System | Responsibility | Status |
 | --- | --- | --- |
 | `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; the ground is flat at `GROUND_HEIGHT`) |
-| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
-| `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
+| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (no separation; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot) |
+| `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time) |
+| `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
+| `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; ignores height, so nobody can jump over a prop or wall; enemies walk around props, projectiles ignore them) |
+| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; ignores height, so nobody can jump over a prop or wall; enemies walk around props, projectiles ignore them; also ends enemy projectiles at the walls) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
-| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; ignores height, so enemies also hit a jumping player; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
+| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; ignores height, so enemies also hit a jumping player; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
+
+## Enemies
+
+- `data/enemies.ts` defines the types. `ranged` turns one into a shooter, and `eliteOf()` makes the
+  elite variant of any regular type.
+- To add a regular type, add it to `REGULAR_ENEMIES` and to every mix in `data/waves.ts`.
+- Use `enemy.speed` and `enemy.damage`, not those of the definition: they include the enrage.
+- `Enemy.glowColor` and `glowIntensity` set the emissive glow of elites and enraged bosses. All
+  instances of an `EnemyBatch` share one glow, so elites have batches of their own.
 
 ## Weapon evolutions
 

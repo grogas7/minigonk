@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import { BOSS_DEATH_SHAKE, ENEMY_HIT_FLASH_DURATION } from '../data/effects';
-import { BOSS } from '../data/enemies';
+import { BOSS, BOSS_ENRAGE, ELITE_COLOR, ELITE_GLOW } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import type { GameEvents } from './GameEvents';
 
@@ -18,6 +18,14 @@ export class Enemy {
   xp: number;
   /** Seconds until the next contact hit; ready at 0. */
   contactCooldown = 0;
+  /** Seconds until a ranged enemy can shoot again; ready at 0. */
+  attackCooldown = 0;
+  /** Ranged enemies stand still at their distance. Written by EnemyAISystem. */
+  isMoving = true;
+  /** Whether a ranged enemy is walking away from the player. Written by EnemyAISystem. */
+  isRetreating = false;
+  /** Steps a boss has been enraged by. Written by EnrageSystem. */
+  enrageLevel = 0;
 
   private flashTimeLeft = 0;
   private readonly events: EventBus<GameEvents>;
@@ -39,6 +47,30 @@ export class Enemy {
     return this.definition.id === BOSS.id;
   }
 
+  get isElite(): boolean {
+    return this.definition.isElite ?? false;
+  }
+
+  get speed(): number {
+    return this.definition.speed * (1 + this.enrageLevel * BOSS_ENRAGE.speedStep);
+  }
+
+  /** Of a contact hit. */
+  get damage(): number {
+    return this.definition.damage * (1 + this.enrageLevel * BOSS_ENRAGE.damageStep);
+  }
+
+  get glowColor(): number {
+    return this.isElite ? ELITE_COLOR : BOSS_ENRAGE.color;
+  }
+
+  /** From 0, without a glow, to 1. */
+  get glowIntensity(): number {
+    return this.isElite
+      ? ELITE_GLOW
+      : Math.min(BOSS_ENRAGE.maxGlow, this.enrageLevel * BOSS_ENRAGE.glowStep);
+  }
+
   /** Whether the enemy was hit a moment ago and should light up. */
   get isFlashing(): boolean {
     return this.flashTimeLeft > 0;
@@ -51,6 +83,10 @@ export class Enemy {
     this.hp = this.maxHp;
     this.xp = definition.xp + xpBonus;
     this.contactCooldown = 0;
+    this.attackCooldown = definition.ranged?.attackCooldown ?? 0;
+    this.isMoving = true;
+    this.isRetreating = false;
+    this.enrageLevel = 0;
     // A pooled enemy usually died in the middle of a flash.
     this.flashTimeLeft = 0;
     // Rests on the ground plane.

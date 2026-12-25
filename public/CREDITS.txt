@@ -32,15 +32,18 @@ Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-
 Made for this project from synthesized noise and tones, without any third-party material
   dash
   evolve
+  elite_spawn
+  enemy_shoot
+  boss_enrage
 
 
 3D MODELS
 
 All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified. The
-colors of the props are changed when the game loads them.
+colors of the props and of the shooter are changed when the game loads them.
 
 Quaternius (https://quaternius.com), downloaded from Poly Pizza
-  monsters/slime      Green Blob         https://poly.pizza/m/y4kJh8EeYS
+  monsters/slime      Green Blob         https://poly.pizza/m/y4kJh8EeYS  (also the shooter)
   monsters/runner     Dino               https://poly.pizza/m/wuerCFCWNR
   monsters/tank       Yeti               https://poly.pizza/m/ceRHrn8HHE
   monsters/boss       Demon              https://poly.pizza/m/LnfIziKv4o

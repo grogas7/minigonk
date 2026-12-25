@@ -129,6 +129,8 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
   for (const name of definition.hiddenNodes ?? []) {
     scene.getObjectByName(name)?.removeFromParent();
   }
+  // Before merging, which leaves a single material.
+  recolor(scene, definition);
   if (definition.mergeParts) {
     mergeSkinnedParts(scene);
   }
@@ -167,13 +169,23 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
   for (const material of materials) {
     // Metal shows its surroundings, and turns dark in a scene without an environment map.
     material.metalness = 0;
-    const color = definition.colors?.[material.name];
-    if (color !== undefined) {
-      material.color.set(color);
-    }
     material.color.multiplyScalar(definition.brightness ?? 1);
   }
   return template;
+}
+
+function recolor(scene: THREE.Object3D, { colors }: ModelDefinition): void {
+  if (!colors) {
+    return;
+  }
+  scene.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+      const color = colors[node.material.name];
+      if (color !== undefined) {
+        node.material.color.set(color);
+      }
+    }
+  });
 }
 
 /**

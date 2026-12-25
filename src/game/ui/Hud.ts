@@ -107,7 +107,8 @@ export class Hud {
 
   private readonly showHealth = ({ hp, maxHp }: PlayerHealth): void => {
     this.fill.style.width = `${(hp / maxHp) * 100}%`;
-    this.label.textContent = `${hp} / ${maxHp}`;
+    // Elites deal fractional damage. Rounded up, so that a living player never shows 0.
+    this.label.textContent = `${Math.ceil(hp)} / ${maxHp}`;
   };
 
   private readonly showProgress = ({ level, xp, xpToNext }: PlayerProgress): void => {

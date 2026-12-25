@@ -1,5 +1,13 @@
 import type { ModelId } from './models';
 
+/** For enemies that keep their distance and shoot. */
+export type RangedAttack = {
+  readonly attackRange: number; // Units to the player that the enemy tries to keep.
+  readonly attackCooldown: number; // Seconds between shots.
+  readonly projectileDamage: number;
+  readonly projectileSpeed: number; // Units per second.
+};
+
 export type EnemyDefinition = {
   readonly id: string;
   readonly model: ModelId;
@@ -14,6 +22,9 @@ export type EnemyDefinition = {
   readonly size: number; // Diameter in units.
   readonly xp: number; // Dropped on death.
   readonly coins: number; // Earned per kill.
+  /** Without it the enemy walks into the player. */
+  readonly ranged?: RangedAttack;
+  readonly isElite?: boolean;
 };
 
 export const SLIME: EnemyDefinition = {
@@ -58,6 +69,21 @@ export const TANK: EnemyDefinition = {
   coins: 3,
 };
 
+export const SHOOTER: EnemyDefinition = {
+  id: 'shooter',
+  model: 'shooter',
+  name: 'Shooter',
+  hp: 8,
+  speed: 2,
+  damage: 6,
+  contactDamageInterval: 0,
+  color: 0xcc44cc,
+  size: 0.9,
+  xp: 2,
+  coins: 2,
+  ranged: { attackRange: 10, attackCooldown: 2, projectileDamage: 4, projectileSpeed: 8 },
+};
+
 export const BOSS: EnemyDefinition = {
   id: 'boss',
   model: 'boss',
@@ -72,4 +98,54 @@ export const BOSS: EnemyDefinition = {
   coins: 20,
 };
 
-export const ENEMIES: readonly EnemyDefinition[] = [SLIME, RUNNER, TANK, BOSS];
+/** Everything but the bosses. Each of them can also appear as an elite. */
+export const REGULAR_ENEMIES: readonly EnemyDefinition[] = [SLIME, RUNNER, TANK, SHOOTER];
+
+/** How far a ranged enemy lets the distance drift before it starts to walk again. */
+export const ATTACK_RANGE_TOLERANCE = 0.5; // Units.
+
+export const ENEMY_PROJECTILE_RADIUS = 0.2; // Units.
+export const ENEMY_PROJECTILE_COLOR = 0xff2a1a;
+/** No enemy shoots while this many projectiles are in the air. */
+export const MAX_ENEMY_PROJECTILES = 256;
+
+/** Chance of every regular spawn to be an elite, unless enough of them are alive. */
+export const ELITE_CHANCE = 0.1;
+export const MAX_ELITES = 2;
+export const ELITE_COLOR = 0xffcc00;
+/** Strength of the golden glow, from 0 to 1. */
+export const ELITE_GLOW = 0.5;
+/** Factors on the values of the regular enemy. */
+export const ELITE_MULTIPLIERS = { size: 1.5, hp: 2, damage: 1.5, xp: 3 };
+
+/** The elite variant of a regular enemy. */
+export function eliteOf(definition: EnemyDefinition): EnemyDefinition {
+  const { ranged } = definition;
+  return {
+    ...definition,
+    isElite: true,
+    name: `Elite ${definition.name}`,
+    size: definition.size * ELITE_MULTIPLIERS.size,
+    hp: definition.hp * ELITE_MULTIPLIERS.hp,
+    damage: definition.damage * ELITE_MULTIPLIERS.damage,
+    xp: definition.xp * ELITE_MULTIPLIERS.xp,
+    color: ELITE_COLOR,
+    ranged: ranged && {
+      ...ranged,
+      projectileDamage: ranged.projectileDamage * ELITE_MULTIPLIERS.damage,
+    },
+  };
+}
+
+/** A boss that lives for too long keeps getting stronger until it dies. */
+export const BOSS_ENRAGE = {
+  delay: 90, // Seconds from the spawn to the first step.
+  interval: 10, // Seconds between further steps.
+  /** Added by every step, as shares of the original values. */
+  damageStep: 0.25,
+  speedStep: 0.1,
+  color: 0xff1500,
+  /** Strength of the red glow, which every step increases up to the maximum. */
+  glowStep: 0.2,
+  maxGlow: 0.8,
+};

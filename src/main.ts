@@ -17,7 +17,9 @@ import { Player } from './game/entities/Player';
 import { BoundarySystem } from './game/systems/BoundarySystem';
 import { CollisionSystem } from './game/systems/CollisionSystem';
 import { EnemyAISystem } from './game/systems/EnemyAISystem';
+import { EnemyProjectileSystem } from './game/systems/EnemyProjectileSystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
+import { EnrageSystem } from './game/systems/EnrageSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
 import { PickupSystem } from './game/systems/PickupSystem';
@@ -93,6 +95,9 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
   events.on('player:levelup', () => audio.play('levelup'));
   events.on('player:evolve', () => audio.play('evolve'));
   events.on('boss:spawned', () => audio.play('boss_spawn'));
+  events.on('boss:enraged', () => audio.play('boss_enrage'));
+  events.on('elite:spawned', () => audio.play('elite_spawn'));
+  events.on('enemy:fired', () => audio.play('enemy_shoot'));
   events.on('player:dashed', () => audio.play('dash'));
   events.on('pickup:collected', () => audio.play('pickup'));
 };
@@ -153,6 +158,7 @@ const startRun = (character: CharacterDefinition): void => {
     assets,
   );
   const projectileSystem = new ProjectileSystem(game.scene, spawnSystem.enemies, events);
+  const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
   const particleSystem = new ParticleSystem(game.scene, events);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
@@ -202,6 +208,7 @@ const startRun = (character: CharacterDefinition): void => {
       player,
       enemyRenderSystem,
       projectileSystem,
+      enemyProjectileSystem,
       particleSystem,
       damageNumbers,
       hud,
@@ -229,14 +236,18 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(player);
   game.addUpdater(statsSystem);
   game.addUpdater(spawnSystem);
-  game.addUpdater(new EnemyAISystem(spawnSystem.enemies, player));
+  game.addUpdater(new EnrageSystem(events));
+  game.addUpdater(new EnemyAISystem(spawnSystem.enemies, player, enemyProjectileSystem));
   game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem, events));
   game.addUpdater(projectileSystem);
-  game.addUpdater(new CollisionSystem(spawnSystem, player, events));
+  game.addUpdater(enemyProjectileSystem);
+  game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events));
   game.addUpdater(new MovementSystem(player, input, orbitCamera, events));
-  game.addUpdater(new BoundarySystem(player, spawnSystem.enemies, arena.obstacles));
+  game.addUpdater(
+    new BoundarySystem(player, spawnSystem.enemies, arena.obstacles, enemyProjectileSystem),
+  );
   game.addUpdater(orbitCamera);
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
