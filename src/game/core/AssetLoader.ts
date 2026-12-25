@@ -1,17 +1,25 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GROUNDS } from '../data/arena';
 import type { GroundId } from '../data/arena';
-import { MODEL_LOAD_TIMEOUT, MODELS } from '../data/models';
-import type { ModelDefinition, ModelId } from '../data/models';
+import { CROWD_DETAIL, MODEL_LOAD_TIMEOUT, MODELS } from '../data/models';
+import type { Attachment, ModelDefinition, ModelId } from '../data/models';
 import { bakePose } from './bakePose';
+import { createOrnament } from './createOrnament';
+import { addOutlines, createOutlineMaterial } from './inkOutline';
+import { mergeParts } from './mergeParts';
+import { prepareThinOut, thinOut } from './thinOut';
+import { ToonMaterial } from './ToonMaterial';
 
 /** Animations reach beyond the bind pose that the culling bounds are computed from. */
 const BOUNDS_MARGIN = 1.5;
 /** Keeps the ground sharp at flat angles. The GPU lowers it to what it supports. */
 const GROUND_ANISOTROPY = 8;
+
+/** Changes below this do not count as an animation. */
+const STILL_TOLERANCE = 1e-4;
 
 type Model = {
   readonly template: THREE.Object3D;
@@ -32,6 +40,10 @@ export class AssetLoader {
   private readonly loader = new GLTFLoader();
   private readonly textureLoader = new THREE.TextureLoader();
   private readonly models = new Map<ModelId, Model>();
+  /** By their files, because many models share them. */
+  private readonly clips = new Map<string, Promise<readonly THREE.AnimationClip[]>>();
+  private readonly outline = createOutlineMaterial();
+  private readonly skinnedOutline = createOutlineMaterial();
   private readonly groundTextures = new Map<GroundId, THREE.Texture>();
 
   /** Never rejects: files that fail to load are left out. */
@@ -39,6 +51,7 @@ export class AssetLoader {
     await Promise.all([
       ...Object.keys(MODELS).filter(isModelId).map((id) => this.load(id)),
       ...Object.keys(GROUNDS).filter(isGroundId).map((id) => this.loadGround(id)),
+      prepareThinOut(),
     ]);
     this.ready = true;
   }
@@ -49,8 +62,14 @@ export class AssetLoader {
    */
   get(id: ModelId): THREE.Object3D | null {
     const model = this.models.get(id);
+    if (!model) {
+      return null;
+    }
     // A plain clone would leave the copy bound to the skeleton of the original.
-    return model ? cloneSkinned(model.template) : null;
+    const copy = cloneSkinned(model.template);
+    // Added to every copy, because each one has its own skeleton to share with its outline.
+    addOutlines(copy, this.outline, this.skinnedOutline);
+    return copy;
   }
 
   getAnimations(id: ModelId): readonly THREE.AnimationClip[] {
@@ -59,7 +78,8 @@ export class AssetLoader {
 
   /**
    * The model in its idle pose, without bones and with its colors per vertex, for drawing
-   * crowds as instances. Shared, so callers must not dispose it.
+   * crowds as instances. Toon models lose most of their triangles, which nobody sees in a
+   * crowd. Shared, so callers must not dispose it.
    */
   getStillGeometry(id: ModelId): THREE.BufferGeometry | null {
     const model = this.models.get(id);
@@ -67,13 +87,25 @@ export class AssetLoader {
       return null;
     }
     if (model.still === undefined) {
-      const { idleClip } = MODELS[id];
-      model.still = bakePose(
+      const { idleClip, isToon } = MODELS[id];
+      const baked = bakePose(
         cloneSkinned(model.template),
         model.animations.find(({ name }) => name === idleClip),
       );
+      model.still = baked && isToon ? thinOut(baked, CROWD_DETAIL) : baked;
     }
     return model.still;
+  }
+
+  /** Which sides of the faces the model shows. */
+  getSide(id: ModelId): THREE.Side {
+    let side: THREE.Side = THREE.FrontSide;
+    this.models.get(id)?.template.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.material instanceof ToonMaterial) {
+        ({ side } = node.material);
+      }
+    });
+    return side;
   }
 
   /** Of the model's first material. 1, the default of three.js, without a model. */
@@ -111,45 +143,112 @@ export class AssetLoader {
   private async load(id: ModelId): Promise<void> {
     const definition = MODELS[id];
     try {
-      const gltf = await withTimeout(
-        this.loader.loadAsync(`${import.meta.env.BASE_URL}${definition.file}`),
+      const { attachments = [], animationFiles = [] } = definition;
+      const [gltf, clips, objects] = await withTimeout(
+        Promise.all([
+          this.loadFile(definition.file),
+          Promise.all(animationFiles.map((file) => this.loadClips(file))),
+          Promise.all(attachments.map((attachment) => this.loadAttachment(attachment))),
+        ]),
         MODEL_LOAD_TIMEOUT * 1000,
       );
+      // Before attaching anything, which should keep its own colors.
+      recolor(gltf.scene, definition);
+      for (const { bone, object } of objects) {
+        attach(gltf.scene, bone, object);
+      }
       this.models.set(id, {
         template: createTemplate(gltf.scene, definition),
-        animations: gltf.animations,
+        animations: [...gltf.animations, ...clips.flat()],
       });
     } catch (error) {
       console.warn(`Could not load the model "${id}"`, error);
     }
   }
+
+  private loadFile(file: string): Promise<GLTF> {
+    return this.loader.loadAsync(`${import.meta.env.BASE_URL}${file}`);
+  }
+
+  private loadClips(file: string): Promise<readonly THREE.AnimationClip[]> {
+    let clips = this.clips.get(file);
+    if (!clips) {
+      clips = this.loadFile(file).then(({ animations }) => animations.map(withoutStillTracks));
+      this.clips.set(file, clips);
+    }
+    return clips;
+  }
+
+  private async loadAttachment({
+    source,
+    bone,
+    position = [0, 0, 0],
+    rotation = [0, 0, 0],
+    scale = 1,
+  }: Attachment): Promise<{ bone: string | undefined; object: THREE.Object3D }> {
+    const object = new THREE.Group();
+    object.add(
+      'file' in source
+        ? (await this.loadFile(source.file)).scene
+        : createOrnament(source.ornament),
+    );
+    object.position.set(...position);
+    object.rotation.set(...rotation);
+    object.scale.setScalar(scale);
+    return { bone, object };
+  }
+}
+
+/**
+ * Drops the positions and scales that never change. They only repeat what the skeleton has anyway,
+ * but make up two thirds of every clip and would cost time in every frame.
+ */
+function withoutStillTracks(clip: THREE.AnimationClip): THREE.AnimationClip {
+  clip.tracks = clip.tracks.filter((track) => {
+    const size = track.getValueSize();
+    return (
+      track instanceof THREE.QuaternionKeyframeTrack ||
+      track.values.some(
+        (value, i) => Math.abs(value - (track.values[i % size] ?? value)) > STILL_TOLERANCE,
+      )
+    );
+  });
+  return clip;
+}
+
+function attach(scene: THREE.Object3D, bone: string | undefined, object: THREE.Object3D): void {
+  const parent = bone === undefined ? scene : scene.getObjectByName(bone);
+  if (!parent) {
+    throw new Error(`There is no bone "${bone}"`);
+  }
+  parent.add(object);
 }
 
 function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THREE.Object3D {
   for (const name of definition.hiddenNodes ?? []) {
     scene.getObjectByName(name)?.removeFromParent();
   }
-  // Before merging, which leaves a single material.
-  recolor(scene, definition);
-  brighten(scene, definition.brightness ?? 1);
-  if (definition.mergeParts) {
-    mergeSkinnedParts(scene);
+  if (definition.isToon) {
+    mergeParts(scene);
   }
 
-  const bounds = new THREE.Box3().setFromObject(scene, true);
-  const size = bounds.getSize(new THREE.Vector3());
-  const extent = size[definition.fitAxis];
-  if (!(extent > 0)) {
-    throw new Error('The model is empty');
-  }
-  const center = bounds.getCenter(new THREE.Vector3());
-  const scale = definition.size / extent;
-
+  const { fitAxis, size, stretch = 1 } = definition;
   // Wrapped, because animations may overwrite the transform of the scene's own nodes.
   const fitted = new THREE.Group();
   fitted.add(scene);
-  fitted.scale.setScalar(scale);
-  fitted.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+  if (fitAxis) {
+    const bounds = new THREE.Box3().setFromObject(scene, true);
+    const extent = bounds.getSize(new THREE.Vector3())[fitAxis];
+    if (!(extent > 0)) {
+      throw new Error('The model is empty');
+    }
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = size / extent;
+    fitted.scale.setScalar(scale);
+    fitted.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+  } else {
+    fitted.scale.set(size * stretch, size, size * stretch);
+  }
   const template = new THREE.Group();
   template.add(fitted);
 
@@ -162,7 +261,8 @@ function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THR
     if (node instanceof THREE.Mesh) {
       // Copied by every clone.
       node.castShadow = true;
-      node.receiveShadow = true;
+      // The soft and coarse shadows that toon models cast on themselves would blur their steps.
+      node.receiveShadow = !definition.isToon;
     }
     if (node instanceof THREE.SkinnedMesh) {
       // Copied by every clone, which would otherwise skin all vertices again when it spawns.
@@ -185,96 +285,14 @@ function recolor(scene: THREE.Object3D, { colors }: ModelDefinition): void {
   }
   scene.traverse((node) => {
     if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
-      const color = colors[node.material.name];
-      if (color !== undefined) {
-        node.material.color.set(color);
+      const { name, color, emissive } = node.material;
+      const replacement = colors[name];
+      if (replacement !== undefined) {
+        const glows = emissive.r + emissive.g + emissive.b > 0;
+        (glows ? emissive : color).set(replacement);
       }
     }
   });
-}
-
-function brighten(scene: THREE.Object3D, factor: number): void {
-  // Collected first, because several meshes can share a material.
-  const materials = new Set<THREE.MeshStandardMaterial>();
-  scene.traverse((node) => {
-    if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
-      materials.add(node.material);
-    }
-  });
-  for (const { color } of materials) {
-    // Nothing reflects more light than it receives. White eyes would glow in the bloom.
-    color.setRGB(
-      Math.min(1, color.r * factor),
-      Math.min(1, color.g * factor),
-      Math.min(1, color.b * factor),
-    );
-  }
-}
-
-/**
- * Replaces the skinned meshes by a single one that keeps their colors per vertex. glTF has a
- * mesh for every material, and each one costs a draw call and a skeleton in every copy.
- */
-function mergeSkinnedParts(scene: THREE.Object3D): void {
-  const parts: THREE.SkinnedMesh[] = [];
-  scene.traverse((node) => {
-    if (node instanceof THREE.SkinnedMesh) {
-      parts.push(node);
-    }
-  });
-  const [first] = parts;
-  // Parts that are bound differently would be deformed by the wrong bones.
-  if (!first || !parts.every((part) => hasSameBinding(part, first))) {
-    return;
-  }
-
-  const merged = mergeGeometries(parts.map(withVertexColors));
-  // Null if the parts have different vertex attributes; they then stay separate.
-  if (!merged) {
-    return;
-  }
-  const [material] = [first.material].flat();
-  if (!(material instanceof THREE.MeshStandardMaterial)) {
-    return;
-  }
-  material.color.set(0xffffff);
-  material.vertexColors = true;
-  for (const part of parts) {
-    part.geometry.dispose();
-    if (part !== first) {
-      part.removeFromParent();
-    }
-  }
-  first.geometry = merged;
-}
-
-function hasSameBinding(a: THREE.SkinnedMesh, b: THREE.SkinnedMesh): boolean {
-  return (
-    a.bindMatrix.equals(b.bindMatrix) &&
-    a.skeleton.bones.length === b.skeleton.bones.length &&
-    a.skeleton.bones.every((bone, index) => {
-      const inverse = a.skeleton.boneInverses[index];
-      const otherInverse = b.skeleton.boneInverses[index];
-      return (
-        bone === b.skeleton.bones[index] &&
-        inverse !== undefined &&
-        otherInverse !== undefined &&
-        inverse.equals(otherInverse)
-      );
-    })
-  );
-}
-
-function withVertexColors(part: THREE.SkinnedMesh): THREE.BufferGeometry {
-  const geometry = part.geometry.clone();
-  const [material] = [part.material].flat();
-  const color =
-    material instanceof THREE.MeshStandardMaterial ? material.color : new THREE.Color(0xffffff);
-  const colors = new Float32Array(geometry.getAttribute('position').count * 3);
-  for (let i = 0; i < colors.length; i += 3) {
-    color.toArray(colors, i);
-  }
-  return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
 function withTimeout<T>(promise: Promise<T>, milliseconds: number): Promise<T> {

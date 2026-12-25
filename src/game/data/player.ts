@@ -32,6 +32,9 @@ export const DASH_SPEED_MULT = 2;
 export const DASH_DURATION = 0.4; // Seconds.
 export const DASH_COOLDOWN = 0.8; // Seconds from the end of one dash to the next.
 
+/** Longest swing of the arm for a shot; faster weapons shorten it. */
+export const ATTACK_DURATION = 0.4; // Seconds.
+
 /** How far the player leans forward during a dash. */
 export const DASH_LEAN = 0.35; // Radians.
 export const HOVER_BOB_HEIGHT = 0.08; // Units up and down.

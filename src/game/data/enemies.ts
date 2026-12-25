@@ -35,7 +35,7 @@ export const SLIME: EnemyDefinition = {
   speed: 2,
   damage: 5,
   contactDamageInterval: 0,
-  color: 0x66aa44,
+  color: 0xe8d5b5,
   size: 0.96,
   xp: 1,
   coins: 1,
@@ -49,7 +49,7 @@ export const RUNNER: EnemyDefinition = {
   speed: 4,
   damage: 3,
   contactDamageInterval: 0,
-  color: 0xcc4477,
+  color: 0xa8263c,
   size: 0.6,
   xp: 1,
   coins: 1,
@@ -63,7 +63,7 @@ export const TANK: EnemyDefinition = {
   speed: 1,
   damage: 10,
   contactDamageInterval: 0,
-  color: 0xbbddee,
+  color: 0x9aa3ad,
   size: 1.68,
   xp: 3,
   coins: 3,
@@ -138,8 +138,8 @@ export const MAX_ENEMY_PROJECTILES = 256;
 export const ELITE_CHANCE = 0.1;
 export const MAX_ELITES = 2;
 export const ELITE_COLOR = 0xffcc00;
-/** Strength of the golden glow, from 0 to 1. */
-export const ELITE_GLOW = 0.5;
+/** Strength of the golden glow, from 0 to 1. A strong one hides the steps of the toon shading. */
+export const ELITE_GLOW = 0.2;
 /** Factors on the values of the regular enemy. */
 export const ELITE_MULTIPLIERS = { size: 1.5, hp: 2, damage: 1.5, xp: 3 };
 
@@ -171,6 +171,6 @@ export const BOSS_ENRAGE = {
   speedStep: 0.1,
   color: 0xff1500,
   /** Strength of the red glow, which every step increases up to the maximum. */
-  glowStep: 0.2,
-  maxGlow: 0.8,
+  glowStep: 0.04,
+  maxGlow: 0.2,
 };

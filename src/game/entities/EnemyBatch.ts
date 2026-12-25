@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
-import { ENEMY_HIT_FLASH_COLOR, ENEMY_HIT_FLASH_GLOW } from '../data/effects';
+import { createOutlineMaterial, OUTLINE_NORMAL } from '../core/inkOutline';
+import { ToonMaterial } from '../core/ToonMaterial';
+import { ENEMY_HIT_FLASH_COLOR } from '../data/effects';
 import type { EnemyDefinition } from '../data/enemies';
 import type { Enemy } from './Enemy';
 import { setGlowTint } from './glow';
@@ -8,7 +10,7 @@ import { setGlowTint } from './glow';
 const INITIAL_CAPACITY = 128;
 /**
  * Instance colors only multiply, so it takes a huge factor to turn dark colors white.
- * `limitFlash` cuts off what is too much.
+ * `ToonMaterial` cuts off what is too much.
  */
 const FLASH_GAIN = 100;
 
@@ -22,8 +24,9 @@ const matrix = new THREE.Matrix4();
 const scale = new THREE.Vector3();
 
 /**
- * Draws any number of motionless enemies of one type with a single draw call. They share one
- * glow: elites have batches of their own, and there is never more than one boss.
+ * Draws any number of motionless enemies of one type with two draw calls, one of them for the
+ * outlines. They share one glow: elites have batches of their own, and there is never more than
+ * one boss.
  */
 export class EnemyBatch {
   /** Whether the type has a model that could be shown animated instead. */
@@ -32,8 +35,10 @@ export class EnemyBatch {
   private readonly scene: THREE.Scene;
   /** Shared, so it is not disposed here. */
   private readonly geometry: THREE.BufferGeometry;
-  private readonly material: THREE.MeshStandardMaterial;
+  private readonly material: ToonMaterial;
+  private readonly outlineMaterial: THREE.ShaderMaterial | null;
   private mesh: THREE.InstancedMesh;
+  private outline: THREE.InstancedMesh | null = null;
   private capacity = INITIAL_CAPACITY;
   private count = 0;
 
@@ -43,12 +48,11 @@ export class EnemyBatch {
     this.hasModel = geometry !== null;
     this.geometry = geometry ?? FALLBACK_GEOMETRY;
     this.material = geometry
-      ? new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: assets.getRoughness(definition.model),
-        })
-      : new THREE.MeshStandardMaterial({ color: definition.color });
-    limitFlash(this.material);
+      ? new ToonMaterial({ vertexColors: true, side: assets.getSide(definition.model) })
+      : new ToonMaterial({ color: definition.color });
+    this.outlineMaterial = this.geometry.hasAttribute(OUTLINE_NORMAL)
+      ? createOutlineMaterial()
+      : null;
     this.mesh = this.createMesh();
   }
 
@@ -76,6 +80,9 @@ export class EnemyBatch {
   /** Hands the added instances to the renderer. */
   commit(): void {
     this.mesh.count = this.count;
+    if (this.outline) {
+      this.outline.count = this.count;
+    }
     if (this.count === 0) {
       return;
     }
@@ -86,9 +93,9 @@ export class EnemyBatch {
   }
 
   dispose(): void {
-    this.mesh.removeFromParent();
-    this.mesh.dispose();
+    this.removeMeshes();
     this.material.dispose();
+    this.outlineMaterial?.dispose();
   }
 
   private createMesh(): THREE.InstancedMesh {
@@ -101,37 +108,34 @@ export class EnemyBatch {
     // Only visible enemies are added in the first place.
     mesh.frustumCulled = false;
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
     this.scene.add(mesh);
+    if (this.outlineMaterial) {
+      const outline = new THREE.InstancedMesh(this.geometry, this.outlineMaterial, 0);
+      // The same buffer, so that it is only filled and uploaded once.
+      outline.instanceMatrix = mesh.instanceMatrix;
+      outline.frustumCulled = false;
+      this.scene.add(outline);
+      this.outline = outline;
+    }
     return mesh;
+  }
+
+  private removeMeshes(): void {
+    for (const mesh of [this.mesh, this.outline]) {
+      mesh?.removeFromParent();
+      mesh?.dispose();
+    }
   }
 
   /** The buffers of an instanced mesh have a fixed size, so it is replaced. */
   private grow(): void {
     const old = this.mesh;
+    this.removeMeshes();
     this.capacity *= 2;
     this.mesh = this.createMesh();
     this.mesh.instanceMatrix.array.set(old.instanceMatrix.array);
     if (old.instanceColor) {
       this.mesh.instanceColor?.array.set(old.instanceColor.array);
     }
-    old.removeFromParent();
-    old.dispose();
   }
-}
-
-/**
- * Turns colors beyond white into the same glow that `HitFlash` gives the animated models.
- * The bloom would make an enemy a hundred times brighter than white blind the player.
- */
-function limitFlash(material: THREE.MeshStandardMaterial): void {
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      totalEmissiveRadiance +=
-        ${ENEMY_HIT_FLASH_GLOW.toFixed(2)} * clamp(diffuseColor.rgb - 1.0, 0.0, 1.0);
-      diffuseColor.rgb = min(diffuseColor.rgb, vec3(1.0));`,
-    );
-  };
 }

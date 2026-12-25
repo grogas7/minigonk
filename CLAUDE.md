@@ -108,9 +108,10 @@ One file per system in `src/game/systems/`. Update the status as they land.
   within the radius, including that enemy, takes the weapon's damage times `damageMultiplier`.
 - Auras and explosions ignore the height, like the bomb skill. All of them use
   `forEachEnemyWithin()` in `systems/weaponHits.ts`.
-- To add a weapon, give it an `impact` (`ImpactEffect` in `data/effects.ts`), an `impactSound` and,
-  for projectiles, a `fireSound` of its own. `weapon:impact` triggers both the effect and the sound,
-  once per enemy hit, but only once per explosion. The flashes of pellets that hit together add up.
+- To add a weapon, give it a `model` to hold, an `impact` (`ImpactEffect` in `data/effects.ts`),
+  an `impactSound` and, for projectiles, a `fireSound` of its own. `weapon:impact` triggers both the
+  effect and the sound, once per enemy hit, but only once per explosion. The flashes of pellets that
+  hit together add up.
 - Set `needsProjectiles` for upgrades that do nothing for an aura; they are then not offered.
 - `entities/AuraField` lays the field on the ground and on the player's platform, vertex by vertex.
 
@@ -174,10 +175,24 @@ One file per system in `src/game/systems/`. Update the status as they land.
   below, gives most of the light. Raise that one if the arena is too dark; a stronger sun makes the
   shadows harder.
 - `PCFShadowMap` is the soft one: three.js has removed `PCFSoftShadowMap`.
-- New meshes need `castShadow` and `receiveShadow`. `AssetLoader`, `EnemyBatch` and
-  `createPropInstances` set them already.
+- New meshes need `castShadow` and, except for toon models, `receiveShadow`. `AssetLoader`,
+  `EnemyBatch` and `createPropInstances` set them already.
 - 500 walking enemies and 1800 large props take 10 to 11 ms per frame at 1080p (GTX 1660 Ti, waiting
   for the GPU). The bloom is about 1 ms of it, the shadow pass half a millisecond.
+
+## Toon shading
+
+- Only the player, their weapons and the enemies have it, through `isToon` in `data/models.ts`.
+  The arena keeps its smooth light. The settings are `TOON` and `OUTLINE` in `data/graphics.ts`.
+- `core/ToonMaterial` is a `MeshToonMaterial` whose `gradientMap` has one pixel per step. It
+  replaces the hemisphere light by an even one, whose gradient would blur the steps, and makes the
+  sun stronger and whiter. With white at more than about 0.9 in total, bones glow in the bloom.
+- Toon models cast shadows but receive none: their own, soft and coarse, would smudge the steps.
+- `core/inkOutline` draws the outline as an inverted hull: a second mesh with the same geometry and
+  skeleton, inflated in the shader, of which only the inside shows. It grows along `outlineNormal`,
+  which all vertices at a point share, or it would tear open at hard edges.
+- Vertex colors beyond white glow. `core/mergeParts` uses that for glowing materials, such as eyes.
+- A strong glow hides the steps. Keep `ELITE_GLOW` and the `maxGlow` of the enrage near 0.2.
 
 ## Level of detail
 
@@ -196,27 +211,41 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | Part | Responsibility | Status |
 | --- | --- | --- |
 | `core/AssetLoader` | Loads the glTF models once per page, scales them and hands out copies | Landed |
-| `entities/AnimatedModel` | One entity's copy: own materials, idle and walk animation | Landed |
+| `core/mergeParts` | Turns a toon model with its attachments and textures into a single mesh | Landed |
+| `core/createOrnament` | Shapes without a file: the crown of the boss, the ring of the wand | Landed |
+| `core/thinOut` | Removes triangles from the models that are drawn as a crowd | Landed |
+| `entities/AnimatedModel` | One entity's copy: own materials, animations per state, attacks | Landed |
 | `entities/HitFlash` | Hit flash on the materials of a model or a fallback shape | Landed |
 | `core/bakePose` | Freezes a model into one geometry without bones, for instancing | Landed |
 | `entities/EnemyView` | An `AnimatedModel` lent to one enemy after another | Landed |
 | `entities/EnemyBatch` | `InstancedMesh` for all motionless enemies of one type | Landed |
 
-- Files, sizes, clip names and the weapon mount are in `data/models.ts`. To add a model, extend
-  `ModelId` and `MODELS` and put the GLB file in `public/models/`.
+- Files, sizes, clip names, attachments and grips are in `data/models.ts`. To add a model, extend
+  `ModelId` and `MODELS` and put the file in `public/models/`.
+- The characters, enemies and most weapons are from KayKit, in `public/models/kaykit/`. All its
+  characters share one skeleton, so any clip of `kaykit/animations` fits any of them, and its
+  weapons fit into the sockets of the hands as they are. Others need a `grip`.
+- Without a `fitAxis`, `size` is a factor on the file. Use that for KayKit, or a hat would shrink
+  the character below it.
+- Match `walkClipSpeed` to the speed on the ground; `data/models.ts` says how fast every clip walks.
+- The player's `attackClip` is added on top of the other animations, from the hips upward, for every
+  shot of a weapon with `isSwung`. `WeaponBase.model` is what the player holds.
+- After changing what the boss carries, compare its reach with the `setback` of the cliffs.
 - `AssetLoader.get()` returns `null` for a missing model and a primitive
   shape must then be shown: a missing file must never break the game.
 - Copies share geometries and textures, which belong to `AssetLoader`. Materials and skeletons
   belong to the copy and are released by `AnimatedModel.dispose()`.
-- Set `mergeParts` for models that appear in crowds: it draws all materials as one mesh with
-  vertex colors, which doubled the frame rate at 100 enemies.
+- `isToon` models become one mesh, because a KayKit character has 7 to 10 parts, each with a draw
+  call. The texture is read at the vertices only, which is enough for atlases of gradients.
+- The motionless enemies have `CROWD_DETAIL` of the triangles. With all of them, the outlines and
+  shadows made 500 enemies 1.3 ms slower per frame; now they take as long as the models before.
 - `Enemy` is state only and never touches the scene. `EnemyRenderSystem` animates at most
   `MAX_ANIMATED_ENEMIES` visible enemies within `ANIMATED_ENEMY_DISTANCE` of the camera, and draws
-  the others in the model's idle pose with one draw call per type. This took 500 enemies from
+  the others in the model's idle pose with two draw calls per type, one for the outlines. This took 500 enemies from
   43 FPS to the 144 FPS cap of the test display (GTX 1660 Ti, 1080p).
 - Views are pooled per model; enemies themselves share one pool.
 - Instances flash through their instance color, which only multiplies: a color channel of exactly
-  0 in a model would stay dark. `limitFlash` turns what exceeds white into a glow, or the bloom
+  0 in a model would stay dark. `ToonMaterial` turns what exceeds white into a glow, or the bloom
   would blind the player.
 - Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`. `LOOKS` in
   `entities/Projectile` has their geometries and halos.

@@ -12,8 +12,10 @@ import {
   PLAYER_HIT_SHAKE,
 } from '../data/effects';
 import type { ItemDefinition } from '../data/items';
-import { PLAYER_TINT_MATERIAL, PLAYER_WEAPON_MOUNT } from '../data/models';
+import type { CharacterDefinition } from '../data/characters';
+import { MODELS, RIGHT_HAND } from '../data/models';
 import {
+  ATTACK_DURATION,
   DASH_LEAN,
   HOVER_BOB_HEIGHT,
   HOVER_BOB_SPEED,
@@ -64,6 +66,8 @@ export class Player {
   /** The visible body, which leans and bobs without moving the hit area. */
   private readonly body = new THREE.Group();
   private readonly model: AnimatedModel | null;
+  private readonly assets: AssetLoader;
+  private heldWeapon: THREE.Object3D | null = null;
   /** Only used without a model. */
   private readonly fallback: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly flash: HitFlash;
@@ -81,22 +85,18 @@ export class Player {
   constructor(
     events: EventBus<GameEvents>,
     stats: PlayerStats,
-    color: number,
+    { model, color }: Pick<CharacterDefinition, 'model' | 'color'>,
     assets: AssetLoader,
   ) {
     this.events = events;
     this.stats = stats;
-    this.model = AnimatedModel.create(assets, 'player');
+    this.assets = assets;
+    this.model = AnimatedModel.create(assets, model);
     if (this.model) {
-      const { object, materials } = this.model;
-      for (const material of materials) {
-        if (material.name === PLAYER_TINT_MATERIAL) {
-          material.color.set(color);
-        }
-      }
+      const { object } = this.model;
       // Models stand on their origin.
       object.position.y = -PLAYER_SIZE / 2;
-      attachWeapon(object, assets);
+      this.holdWeapon();
       this.model.play('idle');
       this.body.add(object);
     } else {
@@ -115,6 +115,11 @@ export class Player {
       EVOLUTION_FLASH_DURATION,
     );
     this.mesh.position.set(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
+    events.on('projectile:fired', ({ weapon }) => {
+      if (weapon.isSwung) {
+        this.model?.attack(Math.min(ATTACK_DURATION, 1 / this.stats.fireRate));
+      }
+    });
   }
 
   get position(): THREE.Vector3 {
@@ -196,6 +201,7 @@ export class Player {
     this.stats.applyUpgrade(upgrade);
     if (upgrade.weaponUnlock !== undefined) {
       this.stats.equipWeapon(weaponById(upgrade.weaponUnlock));
+      this.holdWeapon();
     }
     this.events.emit('player:upgraded', this);
   }
@@ -207,6 +213,7 @@ export class Player {
 
   evolveWeapon(evolution: EvolutionDefinition): void {
     this.stats.evolve(evolution, weaponById(evolution.evolvedWeapon));
+    this.holdWeapon();
     this.evolutionFlash.start();
     const { position, weapon } = this;
     this.events.emit('player:evolve', { evolution, position, weapon });
@@ -249,7 +256,23 @@ export class Player {
     rotation.y += turn * (1 - Math.exp(-PLAYER_TURN_SHARPNESS * dt));
   }
 
+  /** Puts the model of the current weapon into the hand. */
+  private holdWeapon(): void {
+    this.heldWeapon?.removeFromParent();
+    const weapon = this.assets.get(this.weapon.model);
+    if (weapon) {
+      const { position = [0, 0, 0], rotation = [0, 0, 0] } = MODELS[this.weapon.model].grip ?? {};
+      weapon.position.set(...position);
+      weapon.rotation.set(...rotation);
+      this.model?.object.getObjectByName(RIGHT_HAND)?.add(weapon);
+    }
+    this.heldWeapon = weapon;
+  }
+
   private pose(): ModelState {
+    if (this.isDashing) {
+      return 'dash';
+    }
     if (this.isHovering) {
       return 'idle';
     }
@@ -298,21 +321,4 @@ function createShield(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMateria
   );
   shield.visible = false;
   return shield;
-}
-
-/** Puts the weapon into the hand. `object` must not be scaled or placed in the scene yet. */
-function attachWeapon(object: THREE.Object3D, assets: AssetLoader): void {
-  const weapon = assets.get('blaster');
-  const bone = object.getObjectByName(PLAYER_WEAPON_MOUNT.bone);
-  if (!weapon || !bone) {
-    return;
-  }
-  object.updateMatrixWorld(true);
-  // The bones have their own scale, which would otherwise apply to the weapon too.
-  const unit = 1 / bone.getWorldScale(new THREE.Vector3()).x;
-  weapon.scale.multiplyScalar(unit);
-  weapon.position.fromArray(PLAYER_WEAPON_MOUNT.position).multiplyScalar(unit);
-  const [x, y, z] = PLAYER_WEAPON_MOUNT.rotation;
-  weapon.rotation.set(x, y, z);
-  bone.add(weapon);
 }

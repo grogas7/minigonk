@@ -22,6 +22,28 @@ export const SKY_LIGHT_INTENSITY = 2.4;
 export const AMBIENT_COLOR = 0xffffff;
 export const AMBIENT_INTENSITY = 0.05;
 
+/** The shading of the player and the enemies. Everything else has smooth light. */
+export const TOON = {
+  /** Share of the sunlight on surfaces that face away from the sun up to those that face it. */
+  steps: [0, 0.3, 0.7, 1],
+  /**
+   * Factors on the sun, for red, green and blue, and on the sky. The sun of the arena is too weak
+   * to show the steps, and its orange would turn steel into bronze. Brighter than this, and white
+   * bones glow in the bloom.
+   */
+  sunlight: [1.55, 1.95, 2.7],
+  skylight: 0.72,
+};
+
+/** The dark line around the player and the enemies. */
+export const OUTLINE = {
+  color: 0x120c18,
+  /** Thickness as a share of the height of the picture. */
+  width: 0.003,
+  /** Keeps those far away from turning into black blots. */
+  maxWidth: 0.055, // Units.
+};
+
 export const SHADOW_MAP_SIZE = 4096; // Pixels along each side.
 export const SHADOW_BIAS = -0.0005;
 /**

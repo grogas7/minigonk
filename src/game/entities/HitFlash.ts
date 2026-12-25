@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { setGlowTint } from './glow';
+import type { GlowingMaterial } from './glow';
 
 const tint = new THREE.Color();
 
 /** Briefly shows a whole entity in a single glowing color. */
 export class HitFlash {
-  private readonly materials: readonly THREE.MeshStandardMaterial[];
+  private readonly materials: readonly GlowingMaterial[];
   /** The colors to return to, in the order of the materials. */
   private readonly originals: readonly {
     color: THREE.Color;
@@ -20,7 +21,7 @@ export class HitFlash {
 
   /** `duration` is in seconds. `glow` is the brightness of the light it adds, from 0 to 1. */
   constructor(
-    materials: readonly THREE.MeshStandardMaterial[],
+    materials: readonly GlowingMaterial[],
     color: number,
     duration: number,
     glow = 1,

@@ -4,7 +4,13 @@ export type ModelId =
   | 'tank'
   | 'shooter'
   | 'boss'
-  | 'player'
+  | 'knight'
+  | 'mage'
+  | 'rogue'
+  | 'wand'
+  | 'staff'
+  | 'dagger'
+  | 'crossbow'
   | 'blaster'
   | 'rock'
   | 'tree'
@@ -18,112 +24,192 @@ export type ModelId =
   | 'cliffCrag'
   | 'cliffBoulder';
 
+/** Shapes without a model file; see `core/createOrnament`. */
+export type OrnamentId = 'crown' | 'halo';
+
+/** Where something sits on a bone, in the units of the skeleton. */
+export type Mount = {
+  readonly position?: readonly [number, number, number];
+  readonly rotation?: readonly [number, number, number]; // Euler angles in radians.
+};
+
+/** Something that a model carries or wears, and that becomes part of it. */
+export type Attachment = Mount & {
+  /** A file relative to `public/`, or a shape. */
+  readonly source: { readonly file: string } | { readonly ornament: OrnamentId };
+  /** Without a bone it is attached to the model itself. */
+  readonly bone?: string;
+  readonly scale?: number;
+};
+
+/** A part of a clip that is played on top of whatever the model is doing. */
+export type AttackClip = {
+  readonly name: string;
+  readonly from: number; // Seconds.
+  readonly to: number; // Seconds.
+};
+
 export type ModelDefinition = {
   readonly file: string; // Relative to `public/`.
-  /** The axis along which the model is scaled to `size`. */
-  readonly fitAxis: 'x' | 'y' | 'z';
-  /** Units. Relative to the enemy's own size for enemies. */
+  /**
+   * The axis along which the model is scaled to `size`, and then centered and put on the ground.
+   * Without it, `size` is a factor on the size in the file, whose origin is kept. That way,
+   * models that share a skeleton stay in proportion, whatever they wear on their heads.
+   */
+  readonly fitAxis?: 'x' | 'y' | 'z';
+  /** Units, or a factor without a `fitAxis`. Relative to the enemy's own size for enemies. */
   readonly size: number;
+  /** Factor on the width and the depth. Defaults to 1. */
+  readonly stretch?: number;
+  /** Files with animations, for models that come without their own. */
+  readonly animationFiles?: readonly string[];
   /** Names of the animation clips; models without them stand still. */
   readonly idleClip?: string;
   readonly walkClip?: string;
   /** Played in the air. Defaults to the walk clip. */
   readonly airClip?: string;
-  /** Playback speed of the walk clip. Defaults to 1. */
+  /** Defaults to the walk clip. */
+  readonly dashClip?: string;
+  readonly attackClip?: AttackClip;
+  /** Playback speeds of the walk and dash clips. Default to 1. */
   readonly walkClipSpeed?: number;
+  readonly dashClipSpeed?: number;
   /**
-   * Draws all skinned parts as one, which keeps crowds fast. Only for models with plain
-   * colors: textures are lost, and the parts can no longer be recolored separately.
+   * Draws all parts as one with toon shading and an outline, which also keeps crowds fast. For
+   * models that need no fine textures, because only their colors at the vertices are kept.
    */
-  readonly mergeParts?: boolean;
-  /** Factor on the colors, for models too dark to stand out in the arena. Defaults to 1. */
-  readonly brightness?: number;
-  /** Replaces the colors of materials, by the names they have in the file. */
+  readonly isToon?: boolean;
+  /** Only for toon models. */
+  readonly attachments?: readonly Attachment[];
+  /** How the player holds a weapon that does not point along the socket of the hand by itself. */
+  readonly grip?: Mount;
+  /**
+   * Replaces the colors of materials, by the names they have in the file. Multiplied with the
+   * texture of those that have one, and the color of the light of those that glow.
+   */
   readonly colors?: Readonly<Record<string, number>>;
   /** Parts of the file that are not wanted in the game. */
   readonly hiddenNodes?: readonly string[];
 };
 
-const IDLE = 'CharacterArmature|Idle';
-const WALK = 'CharacterArmature|Walk';
-const RUN = 'CharacterArmature|Run';
+const ADVENTURERS = 'models/kaykit/adventurers';
+const SKELETONS = 'models/kaykit/skeletons';
+
+/** All KayKit characters share a skeleton, and with it the animations. */
+const KAYKIT = {
+  isToon: true,
+  animationFiles: [
+    'models/kaykit/animations/Rig_Medium_General.glb',
+    'models/kaykit/animations/Rig_Medium_MovementBasic.glb',
+  ],
+  idleClip: 'Idle_A',
+} as const;
+
+const SKELETON = { ...KAYKIT, colors: { Glow: 0xffa81a } } as const;
+
+// The bones as three.js names them, which leaves out the dots. The hands have sockets in which the
+// weapons of KayKit fit as they are.
+export const RIGHT_HAND = 'handslotr';
+const LEFT_HAND = 'handslotl';
+const HEAD = 'head';
+
+// At size 1 and speed 1, the feet cover this many units per second: Walking_A 0.8, Walking_B 1.3,
+// Walking_C 0.6, Running_A 3.4, Running_B 7.5. The speeds below make them match the ground.
+const PLAYER = {
+  ...KAYKIT,
+  size: 0.85,
+  walkClip: 'Running_A',
+  walkClipSpeed: 1.5,
+  airClip: 'Jump_Idle',
+  dashClip: 'Running_B',
+  dashClipSpeed: 1.8,
+  // From the arm drawn back to the end of the throw.
+  attackClip: { name: 'Throw', from: 0.5, to: 1.2 },
+} as const;
 
 export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
   slime: {
-    file: 'models/monsters/slime.glb',
-    mergeParts: true,
-    brightness: 3,
-    fitAxis: 'y',
-    size: 1.1,
-    idleClip: IDLE,
-    walkClip: WALK,
+    ...SKELETON,
+    file: `${SKELETONS}/Skeleton_Minion.glb`,
+    size: 0.6,
+    walkClip: 'Running_A',
   },
   runner: {
-    file: 'models/monsters/runner.glb',
-    mergeParts: true,
-    brightness: 2,
-    fitAxis: 'y',
-    size: 1.8,
-    idleClip: IDLE,
-    walkClip: RUN,
-    walkClipSpeed: 1.4,
+    ...SKELETON,
+    file: `${SKELETONS}/Skeleton_Rogue.glb`,
+    size: 0.95,
+    stretch: 0.8,
+    walkClip: 'Running_B',
   },
   tank: {
-    file: 'models/monsters/tank.glb',
-    mergeParts: true,
-    brightness: 1.5,
-    fitAxis: 'y',
-    size: 1.4,
-    idleClip: IDLE,
-    walkClip: WALK,
-  },
-  // The slime in another color.
-  shooter: {
-    file: 'models/monsters/slime.glb',
-    mergeParts: true,
-    brightness: 3,
-    colors: { Green_Main: 0x7a2a7a },
-    fitAxis: 'y',
-    size: 1.1,
-    idleClip: IDLE,
-    walkClip: WALK,
-  },
-  boss: {
-    file: 'models/monsters/boss.glb',
-    mergeParts: true,
-    brightness: 2,
-    fitAxis: 'y',
-    size: 1.5,
-    idleClip: IDLE,
-    walkClip: WALK,
-  },
-  player: {
-    file: 'models/characters/player.glb',
-    fitAxis: 'y',
-    size: 1.92,
-    idleClip: IDLE,
-    // The model has no walk clip.
-    walkClip: 'CharacterArmature|Run_Gun',
-    airClip: 'CharacterArmature|Jump_Idle',
-    // The file carries a whole arsenal in the right hand.
-    hiddenNodes: [
-      'AK',
-      'GrenadeLauncher',
-      'Knife_1',
-      'Knife_2',
-      'Pistol',
-      'Revolver',
-      'Revolver_Small',
-      'RocketLauncher',
-      'ShortCannon',
-      'Shotgun',
-      'Shovel',
-      'SMG',
-      'Sniper',
-      'Sniper_2',
+    ...SKELETON,
+    file: `${SKELETONS}/Skeleton_Warrior.glb`,
+    size: 0.72,
+    stretch: 1.15,
+    walkClip: 'Walking_C',
+    walkClipSpeed: 1.5,
+    attachments: [
+      { source: { file: `${SKELETONS}/Skeleton_Blade.gltf` }, bone: RIGHT_HAND },
+      { source: { file: `${SKELETONS}/Skeleton_Shield_Large_A.gltf` }, bone: LEFT_HAND },
     ],
   },
-  blaster: { file: 'models/blaster/blaster.glb', fitAxis: 'z', size: 0.84 },
+  shooter: {
+    ...SKELETON,
+    file: `${SKELETONS}/Skeleton_Mage.glb`,
+    size: 0.65,
+    walkClip: 'Walking_B',
+    walkClipSpeed: 2,
+    attachments: [{ source: { file: `${SKELETONS}/Skeleton_Staff.gltf` }, bone: RIGHT_HAND }],
+  },
+  // The tank without its helmet. The golem of the pack is not free.
+  boss: {
+    ...SKELETON,
+    file: `${SKELETONS}/Skeleton_Warrior.glb`,
+    size: 0.95,
+    stretch: 1.1,
+    colors: { skeleton: 0xff8c84, Glow: 0xff2a10 },
+    hiddenNodes: ['Skeleton_Warrior_Helmet'],
+    walkClip: 'Walking_A',
+    attachments: [
+      { source: { ornament: 'crown' }, bone: HEAD, position: [0, 0.72, 0], scale: 0.9 },
+      { source: { file: `${SKELETONS}/Skeleton_Axe.gltf` }, bone: RIGHT_HAND, scale: 1.2 },
+    ],
+  },
+  knight: {
+    ...PLAYER,
+    file: `${ADVENTURERS}/Knight.glb`,
+    attachments: [
+      { source: { file: `${ADVENTURERS}/shield_round_color.gltf` }, bone: LEFT_HAND },
+    ],
+  },
+  mage: { ...PLAYER, file: `${ADVENTURERS}/Mage.glb` },
+  rogue: {
+    ...PLAYER,
+    file: `${ADVENTURERS}/Rogue_Hooded.glb`,
+    walkClip: 'Running_B',
+    walkClipSpeed: 1.1,
+  },
+  wand: {
+    isToon: true,
+    file: `${ADVENTURERS}/wand.gltf`,
+    size: 1,
+    attachments: [{ source: { ornament: 'halo' }, position: [0, 0.85, 0], scale: 0.4 }],
+  },
+  staff: { isToon: true, file: `${ADVENTURERS}/staff.gltf`, size: 1 },
+  dagger: { isToon: true, file: `${ADVENTURERS}/dagger.gltf`, size: 1 },
+  crossbow: {
+    isToon: true,
+    file: `${ADVENTURERS}/crossbow_1handed.gltf`,
+    size: 1,
+    grip: { rotation: [-Math.PI / 2, 0, Math.PI / 2] },
+  },
+  blaster: {
+    isToon: true,
+    file: 'models/blaster/blaster.glb',
+    fitAxis: 'z',
+    size: 0.95,
+    grip: { position: [0.16, 0.12, 0], rotation: [Math.PI / 2, 0, Math.PI / 2] },
+  },
   // The props and cliffs come in bright turquoise, which would not fit the dark arena.
   rock: {
     file: 'models/props/rock.glb',
@@ -195,20 +281,15 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
   },
 };
 
-/** Material of the player model that takes the character's color. */
-export const PLAYER_TINT_MATERIAL = 'Character_Main';
-
-/** Where the player holds the weapon, relative to a bone of the player model. */
-export const PLAYER_WEAPON_MOUNT = {
-  bone: 'Index1R',
-  position: [0.35, 0.14, -0.068], // Units.
-  rotation: [1.501, -0.518, 1.327], // Euler angles in radians.
-} as const;
-
 export const ANIMATION_FADE = 0.15; // Seconds to blend from one clip into the next.
+/** Share of an attack in which it blends in, and out again at the end. */
+export const ATTACK_FADE = 0.25;
 
 /** Models that take longer to load are skipped, so that they never block the game. */
 export const MODEL_LOAD_TIMEOUT = 15; // Seconds.
+
+/** Share of the triangles that the enemies without animation keep. */
+export const CROWD_DETAIL = 0.35;
 
 /** Enemies farther from the camera than this are drawn without animation. */
 export const ANIMATED_ENEMY_DISTANCE = 25; // Units.

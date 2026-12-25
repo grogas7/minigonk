@@ -11,6 +11,7 @@ import {
   SHURIKEN_IMPACT,
 } from './effects';
 import type { CameraShake, ImpactEffect, ParticleBurst } from './effects';
+import type { ModelId } from './models';
 import type { SoundId } from './settings';
 
 /** Purely visual: hits use `projectileRadius`. */
@@ -23,6 +24,8 @@ type WeaponBase = {
   readonly fireRate: number; // Shots or pulses per second.
   readonly range: number; // Units.
   readonly color: number;
+  /** Held in the player's hand. */
+  readonly model: ModelId;
   /** Seen and heard wherever the weapon hits something. */
   readonly impact: ImpactEffect;
   readonly impactSound: SoundId;
@@ -56,6 +59,8 @@ export type ProjectileWeapon = WeaponBase & {
   /** Ends the flight at the first enemy, and replaces the damage of the projectile itself. */
   readonly explosion?: ExplosionDefinition;
   readonly fireSound: SoundId;
+  /** The player swings it with every shot. */
+  readonly isSwung?: boolean;
 };
 
 /** Hits everyone within its range with every pulse, without aiming. */
@@ -87,6 +92,7 @@ export const AURA: AuraWeapon = {
   fireRate: 2.5, // A pulse every 0.4 seconds.
   range: 3,
   color: 0xffb52e,
+  model: 'wand',
   impact: AURA_IMPACT,
   impactSound: 'aura_impact',
   trail: AURA_TRAIL,
@@ -101,6 +107,8 @@ export const FIRESTAFF: ProjectileWeapon = {
   range: 12,
   projectileSpeed: 13,
   color: 0xff5a14,
+  model: 'staff',
+  isSwung: true,
   projectileShape: 'fireball',
   projectileRadius: FIREBALL_RADIUS,
   spin: 1.2,
@@ -124,6 +132,8 @@ export const SHURIKEN: ProjectileWeapon = {
   range: 7,
   projectileSpeed: 14,
   color: 0xb9a6ff,
+  model: 'dagger',
+  isSwung: true,
   projectileShape: 'shuriken',
   projectileRadius: 0.35,
   spin: 2.2,
@@ -142,6 +152,7 @@ export const SHOTGUN: ProjectileWeapon = {
   range: 5,
   projectileSpeed: 12,
   color: 0xff6600,
+  model: 'crossbow',
   projectileShape: 'arrow',
   pellets: 6,
   spread: 0.35,
@@ -159,6 +170,7 @@ export const LASER: ProjectileWeapon = {
   range: 9,
   projectileSpeed: 30,
   color: 0x00ffff,
+  model: 'blaster',
   projectileShape: 'beam',
   piercing: 2,
   impact: LASER_IMPACT,
@@ -176,6 +188,7 @@ export const PLASMA_BEAM: ProjectileWeapon = {
   range: 12,
   projectileSpeed: 30,
   color: 0xff00ff,
+  model: 'blaster',
   projectileShape: 'beam',
   piercing: 4,
   impact: PLASMA_IMPACT,
@@ -192,6 +205,7 @@ export const DRAGON_SHOTGUN: ProjectileWeapon = {
   range: 6,
   projectileSpeed: 12,
   color: 0xff2200,
+  model: 'crossbow',
   projectileShape: 'arrow',
   pellets: 8,
   spread: 0.5,

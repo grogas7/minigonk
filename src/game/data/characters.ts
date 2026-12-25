@@ -1,3 +1,4 @@
+import type { ModelId } from './models';
 import { AURA, FIRESTAFF, SHURIKEN } from './weapons';
 import type { WeaponDefinition } from './weapons';
 
@@ -11,6 +12,8 @@ export type CharacterDefinition = {
   readonly id: string;
   readonly name: string;
   readonly description: string;
+  readonly model: ModelId;
+  /** Of the card in the selection, and of the primitive shape shown when the model is missing. */
   readonly color: number;
   readonly baseStats: CharacterStats;
   readonly startingWeapon: WeaponDefinition;
@@ -23,6 +26,7 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
     description:
       'Aurası etrafındaki herkese durmadan vurur. Dayanıklıdır, ama yavaştır ve ' +
       'düşmana yaklaşması gerekir.',
+    model: 'knight',
     color: 0xff9933,
     baseStats: { maxHp: 180, moveSpeed: 4.5 },
     startingWeapon: AURA,
@@ -33,7 +37,8 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
     description:
       'Çarptığı yerde patlayan ateş topları atar. Kalabalığı uzaktan devirir, ama fazla ' +
       'darbe kaldıramaz.',
-    color: 0x44cc66,
+    model: 'mage',
+    color: 0xaa66ff,
     baseStats: { maxHp: 70, moveSpeed: 5 },
     startingWeapon: FIRESTAFF,
   },
@@ -42,7 +47,8 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
     name: 'Hızlı',
     description:
       '2 düşmanı delip geçen bıçaklar yağdırır. Hızlı koşar, ama her bıçağı zayıftır.',
-    color: 0xaa66ff,
+    model: 'rogue',
+    color: 0x44cc66,
     baseStats: { maxHp: 90, moveSpeed: 7 },
     startingWeapon: SHURIKEN,
   },

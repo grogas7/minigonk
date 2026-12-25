@@ -189,7 +189,7 @@ const startRun = (character: CharacterDefinition): void => {
   const events = new EventBus<GameEvents>();
   const input = new Input(canvas);
   const arena = new Arena(game.scene, assets);
-  const player = new Player(events, stats, character.color, assets);
+  const player = new Player(events, stats, character, assets);
   game.scene.add(player.mesh);
 
   const orbitCamera = new OrbitCamera(game.scene, player.mesh, {

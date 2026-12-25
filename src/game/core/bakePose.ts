@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { OUTLINE_NORMAL } from './inkOutline';
+import { ToonMaterial } from './ToonMaterial';
 
 /**
  * Freezes a model into a single geometry without bones, with its colors per vertex, so that
@@ -35,27 +37,44 @@ function bakeMesh(mesh: THREE.Mesh): THREE.BufferGeometry {
   const sourcePositions = source.getAttribute('position');
   const sourceNormals = source.getAttribute('normal');
   const sourceColors = source.getAttribute('color');
+  const sourceOutline = source.hasAttribute(OUTLINE_NORMAL)
+    ? source.getAttribute(OUTLINE_NORMAL)
+    : null;
   const [material] = [mesh.material].flat();
   const tint =
-    material instanceof THREE.MeshStandardMaterial ? material.color : new THREE.Color(0xffffff);
+    material instanceof THREE.MeshStandardMaterial || material instanceof ToonMaterial
+      ? material.color
+      : new THREE.Color(0xffffff);
 
   const { count } = sourcePositions;
   const positions = new Float32Array(count * 3);
   const normals = new Float32Array(count * 3);
+  const outlineNormals = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const position = new THREE.Vector3();
   const normal = new THREE.Vector3();
   const color = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    position.fromBufferAttribute(sourcePositions, i);
-    // Moved along as a second point, because the bones can only transform points.
-    normal.fromBufferAttribute(sourceNormals, i).add(position);
+  const pose = (point: THREE.Vector3, index: number): THREE.Vector3 => {
     if (mesh instanceof THREE.SkinnedMesh) {
-      mesh.applyBoneTransform(i, position);
-      mesh.applyBoneTransform(i, normal);
+      mesh.applyBoneTransform(index, point);
     }
-    position.applyMatrix4(mesh.matrixWorld);
-    normal.applyMatrix4(mesh.matrixWorld).sub(position).normalize();
+    return point.applyMatrix4(mesh.matrixWorld);
+  };
+  for (let i = 0; i < count; i++) {
+    pose(position.fromBufferAttribute(sourcePositions, i), i);
+    for (const [target, attribute] of [
+      [normals, sourceNormals],
+      [outlineNormals, sourceOutline],
+    ] as const) {
+      if (attribute) {
+        // Moved along as a second point, because the bones can only transform points.
+        normal.fromBufferAttribute(sourcePositions, i);
+        normal.x += attribute.getX(i);
+        normal.y += attribute.getY(i);
+        normal.z += attribute.getZ(i);
+        pose(normal, i).sub(position).normalize().toArray(target, i * 3);
+      }
+    }
     color.copy(tint);
     if (material?.vertexColors && sourceColors) {
       color.r *= sourceColors.getX(i);
@@ -63,7 +82,6 @@ function bakeMesh(mesh: THREE.Mesh): THREE.BufferGeometry {
       color.b *= sourceColors.getZ(i);
     }
     position.toArray(positions, i * 3);
-    normal.toArray(normals, i * 3);
     color.toArray(colors, i * 3);
   }
 
@@ -71,6 +89,9 @@ function bakeMesh(mesh: THREE.Mesh): THREE.BufferGeometry {
   baked.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   baked.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   baked.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (sourceOutline) {
+    baked.setAttribute(OUTLINE_NORMAL, new THREE.BufferAttribute(outlineNormals, 3));
+  }
   // Always indexed, because geometries can only be merged if all or none are.
   baked.setIndex(source.index ? source.index.clone() : Array.from({ length: count }, (_, i) => i));
   return baked;

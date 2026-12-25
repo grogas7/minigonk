@@ -138,8 +138,8 @@ export const CLIFF_ROWS: readonly CliffRow[] = [
     spacing: 5,
     minHeight: 3,
     maxHeight: 6,
-    // The boss reaches 1.32 units beyond its hit area, which stops at the edge.
-    setback: 1.5,
+    // The axe of the boss reaches 2.44 units beyond its hit area, which stops at the edge.
+    setback: 2.6,
   },
   {
     models: ['cliffRidge', 'cliffCrag'],
