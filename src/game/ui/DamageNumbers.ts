@@ -106,6 +106,8 @@ export class DamageNumbers {
 
   private place({ position, anchor }: DamageNumber): void {
     this.projected.copy(position).project(this.camera);
+    // Points behind the camera would show up mirrored in front of it.
+    anchor.style.visibility = this.projected.z > 1 ? 'hidden' : 'visible';
     const x = (this.projected.x + 1) * 0.5 * this.width;
     const y = (1 - this.projected.y) * 0.5 * this.height;
     anchor.style.transform = `translate(${x}px,${y}px)`;

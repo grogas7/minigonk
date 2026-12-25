@@ -11,6 +11,7 @@ export class UpgradeScreen {
   private readonly game: Game;
   private readonly isAvailable: (upgrade: UpgradeDefinition) => boolean;
   private readonly onSelect: (upgrade: UpgradeDefinition) => void;
+  private readonly onClose: () => void;
   /** Level-ups still waiting for a choice, including the one on screen. */
   private pendingChoices = 0;
 
@@ -19,10 +20,12 @@ export class UpgradeScreen {
     game: Game,
     isAvailable: (upgrade: UpgradeDefinition) => boolean,
     onSelect: (upgrade: UpgradeDefinition) => void,
+    onClose: () => void,
   ) {
     this.game = game;
     this.isAvailable = isAvailable;
     this.onSelect = onSelect;
+    this.onClose = onClose;
 
     this.element = document.createElement('div');
     this.element.style.cssText =
@@ -66,6 +69,7 @@ export class UpgradeScreen {
     }
     this.element.style.display = 'none';
     this.game.resume();
+    this.onClose();
   }
 
   private showChoices(): void {

@@ -1,12 +1,13 @@
 import { AssetLoader } from './game/core/AssetLoader';
 import { AudioManager } from './game/core/AudioManager';
-import { FollowCamera } from './game/core/Camera';
 import { CameraSettings } from './game/core/CameraSettings';
 import { EventBus } from './game/core/EventBus';
 import { Game } from './game/core/Game';
 import { Input } from './game/core/Input';
 import { MetaProgress } from './game/core/MetaProgress';
+import { OrbitCamera } from './game/core/OrbitCamera';
 import { PlayerStats } from './game/core/PlayerStats';
+import { PointerLock } from './game/core/PointerLock';
 import { CHARACTERS } from './game/data/characters';
 import type { CharacterDefinition } from './game/data/characters';
 import { META_UPGRADES, metaUpgradeCost } from './game/data/metaUpgrades';
@@ -29,6 +30,7 @@ import { GameOverScreen } from './game/ui/GameOverScreen';
 import { Hud } from './game/ui/Hud';
 import { LoadingScreen } from './game/ui/LoadingScreen';
 import { MetaShopScreen } from './game/ui/MetaShopScreen';
+import { PauseScreen } from './game/ui/PauseScreen';
 import { SettingsPanel } from './game/ui/SettingsPanel';
 import type { UiEvents } from './game/ui/UiEvents';
 import { UpgradeScreen } from './game/ui/UpgradeScreen';
@@ -90,6 +92,11 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
   events.on('pickup:collected', () => audio.play('pickup'));
 };
 
+const openSettings = (): void => {
+  uiEvents.emit('ui:click', undefined);
+  new SettingsPanel(audio, cameraSettings, uiEvents, toggleMute);
+};
+
 const showMetaShop = (): void => {
   new MetaShopScreen(
     META_UPGRADES,
@@ -107,10 +114,7 @@ const showMetaShop = (): void => {
         startRun(character);
       });
     },
-    () => {
-      uiEvents.emit('ui:click', undefined);
-      new SettingsPanel(audio, cameraSettings, uiEvents, toggleMute);
-    },
+    openSettings,
   );
 };
 
@@ -127,12 +131,12 @@ const startRun = (character: CharacterDefinition): void => {
   const player = new Player(events, stats, character.color, assets);
   game.scene.add(arena.root, player.mesh);
 
-  const followCamera = new FollowCamera(game.scene, player.mesh, {
+  const orbitCamera = new OrbitCamera(game.scene, player.mesh, {
     input,
-    zoomSensitivity: cameraSettings.sensitivity,
+    settings: cameraSettings,
   });
-  game.setCamera(followCamera.camera);
-  events.on('camera:shake', ({ intensity, duration }) => followCamera.shake(intensity, duration));
+  game.setCamera(orbitCamera.camera);
+  events.on('camera:shake', ({ intensity, duration }) => orbitCamera.shake(intensity, duration));
 
   const statsSystem = new StatsSystem(events, stats, meta);
   const spawnSystem = new SpawnSystem(game.scene, player, events, assets);
@@ -140,7 +144,7 @@ const startRun = (character: CharacterDefinition): void => {
   const particleSystem = new ParticleSystem(game.scene, events);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
-  const damageNumbers = new DamageNumbers(events, followCamera.camera);
+  const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
 
   // Driven by events, so they are not updaters.
   const hud = new Hud(events, player, player, statsSystem);
@@ -152,15 +156,36 @@ const startRun = (character: CharacterDefinition): void => {
       uiEvents.emit('ui:click', undefined);
       player.applyUpgrade(upgrade);
     },
+    () => pointerLock.lock(),
   );
   const fpsCounter = new FpsCounter();
+
+  const pauseScreen = new PauseScreen(() => {
+    uiEvents.emit('ui:click', undefined);
+    pointerLock.lock();
+  }, openSettings);
+  const pointerLock = new PointerLock(canvas, {
+    onLocked: () => {
+      pauseScreen.hide();
+      game.resume('pointer');
+    },
+    onLost: () => {
+      game.pause('pointer');
+      pauseScreen.show();
+    },
+  });
+  // The screens need the cursor.
+  events.on('player:levelup', () => pointerLock.unlock());
+  events.on('player:died', () => pointerLock.unlock());
 
   const gameOverScreen = new GameOverScreen(() => {
     uiEvents.emit('ui:click', undefined);
     game.reset();
     for (const disposable of [
       input,
-      followCamera,
+      orbitCamera,
+      pointerLock,
+      pauseScreen,
       arena,
       player,
       spawnSystem,
@@ -185,8 +210,8 @@ const startRun = (character: CharacterDefinition): void => {
   // SpawnSystem) before projectiles and collisions can start new ones, so every flash
   // is rendered at least once. ParticleSystem comes after both to show new bursts in
   // the same frame. The camera follows the position movement has just produced, and the
-  // damage numbers are projected with the camera's new position. Input is event-driven and polled by
-  // MovementSystem and the camera, so it needs no updater.
+  // damage numbers are projected with the camera's new position. Input is event-driven
+  // and polled by MovementSystem and the camera, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
   game.addUpdater(spawnSystem);
@@ -196,12 +221,14 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(new CollisionSystem(spawnSystem, player, events));
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events));
-  game.addUpdater(new MovementSystem(player, input));
-  game.addUpdater(followCamera);
+  game.addUpdater(new MovementSystem(player, input, orbitCamera));
+  game.addUpdater(orbitCamera);
   game.addUpdater(damageNumbers);
   game.addUpdater(fpsCounter);
 
   game.start();
+  // Still part of the click that chose the character, which browsers require.
+  pointerLock.lock();
   audio.playMusic();
 };
 

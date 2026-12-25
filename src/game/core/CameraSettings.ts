@@ -1,7 +1,7 @@
 import {
-  DEFAULT_CAMERA_SENSITIVITY,
-  MAX_CAMERA_SENSITIVITY,
-  MIN_CAMERA_SENSITIVITY,
+  DEFAULT_MOUSE_SENSITIVITY,
+  MAX_MOUSE_SENSITIVITY,
+  MIN_MOUSE_SENSITIVITY,
 } from '../data/camera';
 
 const STORAGE_KEY = 'megabonk.camera';
@@ -38,9 +38,9 @@ function loadSensitivity(): number {
   } catch (error) {
     console.warn('Could not load the camera settings', error);
   }
-  return DEFAULT_CAMERA_SENSITIVITY;
+  return DEFAULT_MOUSE_SENSITIVITY;
 }
 
 function clampSensitivity(value: number): number {
-  return Math.min(MAX_CAMERA_SENSITIVITY, Math.max(MIN_CAMERA_SENSITIVITY, value));
+  return Math.min(MAX_MOUSE_SENSITIVITY, Math.max(MIN_MOUSE_SENSITIVITY, value));
 }

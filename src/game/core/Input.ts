@@ -1,6 +1,5 @@
 export type InputState = { x: number; y: number };
 
-const RIGHT_BUTTON = 2;
 /** Browsers report the wheel in pixels, lines or pages; these convert to pixels. */
 const PIXELS_PER_LINE = 33;
 const PIXELS_PER_PAGE = 800;
@@ -11,12 +10,9 @@ export class Input {
   private readonly pressed = new Set<string>();
   // Reused between calls to avoid allocating every frame.
   private readonly axis: InputState = { x: 0, y: 0 };
-  private readonly drag: InputState = { x: 0, y: 0 };
-  private dragging = false;
-  private dragX = 0;
-  private dragY = 0;
-  private mouseX = 0;
-  private mouseY = 0;
+  private readonly look: InputState = { x: 0, y: 0 };
+  private lookX = 0;
+  private lookY = 0;
   private wheel = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -26,11 +22,7 @@ export class Input {
     window.addEventListener('blur', this.onBlur);
     // Not passive, because the page itself must not scroll or zoom.
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
-    canvas.addEventListener('mousedown', this.onMouseDown);
-    canvas.addEventListener('mouseenter', this.onMouseEnter);
     canvas.addEventListener('mousemove', this.onMouseMove);
-    // On the window, because a drag can end over a menu or outside the page.
-    window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -48,11 +40,6 @@ export class Input {
     return this.axis;
   }
 
-  /** Whether the right mouse button is held after being pressed on the canvas. */
-  get isDragging(): boolean {
-    return this.dragging;
-  }
-
   /** Wheel movement in pixels since the last call; positive is toward the user. */
   consumeWheel(): number {
     const { wheel } = this;
@@ -61,15 +48,16 @@ export class Input {
   }
 
   /**
-   * Right-button drag in pixels since the last call: +x is right, +y is down.
+   * Mouse movement in pixels since the last call, only counted while the canvas holds the
+   * pointer lock: +x is right, +y is down.
    * The returned object is reused; copy it if it must outlive the frame.
    */
-  consumeDrag(): InputState {
-    this.drag.x = this.dragX;
-    this.drag.y = this.dragY;
-    this.dragX = 0;
-    this.dragY = 0;
-    return this.drag;
+  consumeLook(): InputState {
+    this.look.x = this.lookX;
+    this.look.y = this.lookY;
+    this.lookX = 0;
+    this.lookY = 0;
+    return this.look;
   }
 
   dispose(): void {
@@ -77,17 +65,9 @@ export class Input {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     this.canvas.removeEventListener('wheel', this.onWheel);
-    this.canvas.removeEventListener('mousedown', this.onMouseDown);
-    this.canvas.removeEventListener('mouseenter', this.onMouseEnter);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
-    window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('contextmenu', this.onContextMenu);
     this.pressed.clear();
-  }
-
-  private trackMouse(event: MouseEvent): void {
-    this.mouseX = event.clientX;
-    this.mouseY = event.clientY;
   }
 
   private direction(key: string, alternateKey: string): number {
@@ -106,10 +86,9 @@ export class Input {
     this.pressed.delete(event.code);
   };
 
-  // Keyup and mouseup never arrive once focus is lost, which would leave them stuck.
+  // Keyup never arrives once focus is lost, which would leave keys stuck.
   private readonly onBlur = (): void => {
     this.pressed.clear();
-    this.dragging = false;
   };
 
   private readonly onWheel = (event: WheelEvent): void => {
@@ -123,29 +102,10 @@ export class Input {
     this.wheel += event.deltaY * scale;
   };
 
-  private readonly onMouseDown = (event: MouseEvent): void => {
-    if (event.button === RIGHT_BUTTON) {
-      this.dragging = true;
-      this.trackMouse(event);
-    }
-  };
-
-  // Skips the distance covered over a menu, which would make the camera jump.
-  private readonly onMouseEnter = (event: MouseEvent): void => {
-    this.trackMouse(event);
-  };
-
   private readonly onMouseMove = (event: MouseEvent): void => {
-    if (this.dragging) {
-      this.dragX += event.clientX - this.mouseX;
-      this.dragY += event.clientY - this.mouseY;
-      this.trackMouse(event);
-    }
-  };
-
-  private readonly onMouseUp = (event: MouseEvent): void => {
-    if (event.button === RIGHT_BUTTON) {
-      this.dragging = false;
+    if (document.pointerLockElement === this.canvas) {
+      this.lookX += event.movementX;
+      this.lookY += event.movementY;
     }
   };
 

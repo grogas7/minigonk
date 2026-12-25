@@ -33,10 +33,10 @@ Responsibilities of the `src/game/` folders:
 
 | Folder | Responsibility | Must not |
 | --- | --- | --- |
-| `core/` | Game loop, renderer, camera, input, asset loading, audio, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
+| `core/` | Game loop, renderer, camera, input, pointer lock, asset loading, audio, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
 | `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
-| `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, character select, level-up screen | Change gameplay state directly |
+| `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
 | `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, audio and camera settings | Contain logic or import Three.js |
 
 `data` imports from no other game folder. `core` must not depend on specific systems or
@@ -48,7 +48,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 | System | Responsibility | Status |
 | --- | --- | --- |
-| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (XZ movement only) |
+| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (XZ movement only, relative to the camera's yaw) |
 | `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
@@ -99,15 +99,19 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 | Key | Action |
 | --- | --- |
-| WASD / arrow keys | Move |
+| WASD / arrow keys | Move relative to the camera; W is away from it |
+| Mouse | Turn the camera around the player |
 | Mouse wheel | Zoom the camera |
-| Right mouse button + drag | Pan the camera; it returns to the player after release |
+| Esc | Release the mouse and pause; a click continues |
 | M | Toggle mute, also in the menus |
 
-- `core/Input` owns the mouse listeners of a run; `FollowCamera` (`core/Camera.ts`) polls it.
-- Zoom and pan limits and speeds are in `data/camera.ts`. Zooming never changes the angle.
-- The zoom sensitivity is set in `ui/SettingsPanel`, saved in `localStorage` under
-  `megabonk.camera` and applied when a run starts.
+- `core/Input` owns the mouse listeners of a run; `core/OrbitCamera` polls it.
+- `core/PointerLock` holds the mouse during a run. Every screen that opens during a run must
+  `unlock()` it and `lock()` it again when closing. If the browser ends or refuses the lock,
+  the game pauses behind `ui/PauseScreen`, whose click locks again.
+- Pitch and distance limits and speeds are in `data/camera.ts`.
+- The mouse sensitivity is set in `ui/SettingsPanel`, saved in `localStorage` under
+  `megabonk.camera` and applied at once.
 
 ## Code style
 
@@ -126,8 +130,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Systems expose `update(dt: number): void`. Scale all movement by `dt`. `Game` passes
   the real frame time, so clamp `dt` in each system to avoid a huge step after a
   background tab.
-- `Game.pause(reason)` counts reasons: `'user'` (level-up, game over; the default) and
-  `'tab'` (hidden tab). `resume(reason)` withdraws only its own.
+- `Game.pause(reason)` counts reasons: `'user'` (level-up, game over; the default),
+  `'tab'` (hidden tab) and `'pointer'` (pointer lock lost). `resume(reason)` withdraws only its own.
 - Avoid allocations in per-frame code; reuse vectors and temporary objects.
 - Pool enemies, projectiles and pickups. Use `InstancedMesh` for large crowds.
 - Dispose geometries, materials and textures when they are permanently removed.

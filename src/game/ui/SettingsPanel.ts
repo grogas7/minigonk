@@ -1,7 +1,7 @@
 import type { AudioManager } from '../core/AudioManager';
 import type { CameraSettings } from '../core/CameraSettings';
 import type { EventBus } from '../core/EventBus';
-import { MAX_CAMERA_SENSITIVITY, MIN_CAMERA_SENSITIVITY } from '../data/camera';
+import { MAX_MOUSE_SENSITIVITY, MIN_MOUSE_SENSITIVITY } from '../data/camera';
 import type { UiEvents } from './UiEvents';
 
 type AudioControls = Pick<
@@ -53,11 +53,11 @@ export class SettingsPanel {
     muteLabel.append(this.muteCheckbox, 'Sesi kapat (M)');
 
     const sensitivitySlider = this.createSlider(
-      'Kamera Hassasiyeti',
+      'Fare Hassasiyeti',
       camera.sensitivity,
       (sensitivity) => camera.setSensitivity(sensitivity),
-      MIN_CAMERA_SENSITIVITY,
-      MAX_CAMERA_SENSITIVITY,
+      MIN_MOUSE_SENSITIVITY,
+      MAX_MOUSE_SENSITIVITY,
     );
     sensitivitySlider.style.margin = '20px 0 0';
 

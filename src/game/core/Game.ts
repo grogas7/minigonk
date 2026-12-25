@@ -5,8 +5,11 @@ const BACKGROUND_COLOR = 0x1a1a2e;
 
 export type Updater = { update(dt: number): void };
 
-/** `user`: a screen waits for the player. `tab`: the browser tab is hidden. */
-export type PauseReason = 'user' | 'tab';
+/**
+ * `user`: a screen waits for the player. `tab`: the browser tab is hidden.
+ * `pointer`: the camera has lost the mouse.
+ */
+export type PauseReason = 'user' | 'tab' | 'pointer';
 
 /** Runs the frame loop and renders. Everything else is registered from outside. */
 export class Game {
@@ -81,6 +84,7 @@ export class Game {
     this.camera = null;
     // Whether the tab is hidden does not depend on the run.
     this.pauseReasons.delete('user');
+    this.pauseReasons.delete('pointer');
   }
 
   private readonly tick = (now: number): void => {
