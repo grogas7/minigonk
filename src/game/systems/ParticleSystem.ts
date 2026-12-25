@@ -6,6 +6,7 @@ import {
   DASH_TRAIL_COLOR,
   ENEMY_CONTACT_BURST,
   ENEMY_DEATH_BURST,
+  EVOLUTION_BURST,
   MAX_PARTICLES,
   PARTICLE_LIFETIME,
   PROJECTILE_HIT_BURST,
@@ -52,6 +53,9 @@ export class ParticleSystem {
     });
     events.on('enemy:contacted', ({ position, color }) => {
       this.emit(ENEMY_CONTACT_BURST, position, color);
+    });
+    events.on('player:evolve', ({ position, weapon }) => {
+      this.emit(EVOLUTION_BURST, position, weapon.color);
     });
     events.on('player:dashtrail', ({ position }) => {
       this.emit(DASH_TRAIL_BURST, position, DASH_TRAIL_COLOR);

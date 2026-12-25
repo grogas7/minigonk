@@ -1,5 +1,6 @@
 import type { CharacterDefinition, CharacterStats } from '../data/characters';
-import type { UpgradableStats } from '../data/upgrades';
+import type { PassiveId, UpgradableStats, UpgradeDefinition } from '../data/upgrades';
+import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { WeaponDefinition } from '../data/weapons';
 
 /**
@@ -19,6 +20,9 @@ export class PlayerStats implements UpgradableStats {
   coinBonusPercent = 0;
 
   private readonly baseStats: CharacterStats;
+  /** How often each passive was taken during the run. Missing ones were never taken. */
+  readonly passiveLevels: Partial<Record<PassiveId, number>> = {};
+  private readonly evolutions = new Set<string>();
 
   constructor({ baseStats, startingWeapon }: CharacterDefinition) {
     this.baseStats = baseStats;
@@ -30,6 +34,40 @@ export class PlayerStats implements UpgradableStats {
     this.moveSpeed = baseStats.moveSpeed;
     this.maxHp = baseStats.maxHp;
     this.hp = baseStats.maxHp;
+  }
+
+  get currentWeaponId(): string {
+    return this.weapon.id;
+  }
+
+  passiveLevel(id: PassiveId): number {
+    return this.passiveLevels[id] ?? 0;
+  }
+
+  /** Changes the stats and counts passives. Unlocked weapons are equipped separately. */
+  applyUpgrade({ apply, passiveId }: UpgradeDefinition): void {
+    apply?.(this);
+    if (passiveId !== undefined) {
+      this.passiveLevels[passiveId] = this.passiveLevel(passiveId) + 1;
+    }
+  }
+
+  hasEvolved({ id }: EvolutionDefinition): boolean {
+    return this.evolutions.has(id);
+  }
+
+  canEvolve(evolution: EvolutionDefinition): boolean {
+    return (
+      !this.hasEvolved(evolution) &&
+      this.currentWeaponId === evolution.baseWeapon &&
+      this.passiveLevel(evolution.requiredPassive) >= evolution.requiredPassiveLevel
+    );
+  }
+
+  /** Every evolution happens at most once per run. */
+  evolve(evolution: EvolutionDefinition, weapon: WeaponDefinition): void {
+    this.evolutions.add(evolution.id);
+    this.equipWeapon(weapon);
   }
 
   /** Replaces the weapon. Upgrades carry over as a ratio to the old weapon's values. */

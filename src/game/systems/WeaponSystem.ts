@@ -1,20 +1,29 @@
+import type { EventBus } from '../core/EventBus';
+import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
 import type { Enemy } from '../entities/Enemy';
+import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { ProjectileSystem } from './ProjectileSystem';
 
 const MAX_DT = 1 / 30;
 
-/** Fires the player's weapon at the nearest enemy in range. */
+/** Fires the player's weapon at the nearest enemy in range, and evolves it on level-ups. */
 export class WeaponSystem {
   private readonly player: Player;
   private readonly enemies: readonly Enemy[];
   private readonly projectileSystem: ProjectileSystem;
   private cooldown = 0;
 
-  constructor(player: Player, enemies: readonly Enemy[], projectileSystem: ProjectileSystem) {
+  constructor(
+    player: Player,
+    enemies: readonly Enemy[],
+    projectileSystem: ProjectileSystem,
+    events: EventBus<GameEvents>,
+  ) {
     this.player = player;
     this.enemies = enemies;
     this.projectileSystem = projectileSystem;
+    events.on('player:levelup', this.evolveIfReady);
   }
 
   update(dt: number): void {
@@ -38,6 +47,14 @@ export class WeaponSystem {
     // Added rather than assigned, so the frame overshoot does not slow the rate.
     this.cooldown += 1 / stats.fireRate;
   }
+
+  private readonly evolveIfReady = (): void => {
+    const { player } = this;
+    const evolution = WEAPON_EVOLUTIONS.find((candidate) => player.stats.canEvolve(candidate));
+    if (evolution) {
+      player.evolveWeapon(evolution);
+    }
+  };
 
   private findNearestEnemy(range: number): Enemy | null {
     const origin = this.player.position;

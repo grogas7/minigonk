@@ -18,6 +18,11 @@ export const PLAYER_HIT_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
 export const LEVEL_UP_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
 export const BOSS_DEATH_SHAKE: CameraShake = { intensity: 0.4, duration: 0.3 };
 
+export const EVOLUTION_SHAKE: CameraShake = { intensity: 0.6, duration: 0.6 };
+
+export const EVOLUTION_FLASH_COLOR = 0xffcc33;
+export const EVOLUTION_FLASH_DURATION = 0.6; // Seconds.
+
 export const DAMAGE_NUMBER_LIFETIME = 0.7; // Seconds.
 /** When more hits land at once, the oldest numbers are replaced. */
 export const MAX_DAMAGE_NUMBERS = 64;
@@ -35,6 +40,7 @@ export const MAX_PARTICLES = 512;
 
 export const ENEMY_DEATH_BURST: ParticleBurst = { minCount: 8, maxCount: 12, size: 0.25, speed: 5 };
 export const BOSS_DEATH_BURST: ParticleBurst = { minCount: 32, maxCount: 40, size: 0.5, speed: 9 };
+export const EVOLUTION_BURST: ParticleBurst = { minCount: 60, maxCount: 70, size: 0.45, speed: 11 };
 export const ENEMY_CONTACT_BURST: ParticleBurst = {
   minCount: 4,
   maxCount: 6,

@@ -13,8 +13,18 @@ export type UpgradableStats = {
   coinBonusPercent: number;
 };
 
+/** Upgrades whose levels are counted during a run, for `weaponEvolutions.ts`. */
+export type PassiveId =
+  | 'damage_up'
+  | 'firerate_up'
+  | 'movespeed_up'
+  | 'maxhp_up'
+  | 'projectilespeed_up';
+
 export type UpgradeDefinition = {
   readonly id: string;
+  /** Set for passives, which can be taken again and again. */
+  readonly passiveId?: PassiveId;
   readonly name: string;
   readonly description: string;
   readonly apply?: (stats: UpgradableStats) => void;
@@ -33,6 +43,7 @@ export const UPGRADE_CHOICE_COUNT = 3;
 export const UPGRADES: readonly UpgradeDefinition[] = [
   {
     id: 'damage',
+    passiveId: 'damage_up',
     name: 'Hasar +%20',
     description: 'Mermilerin daha fazla hasar verir.',
     apply: (stats) => {
@@ -41,6 +52,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
   },
   {
     id: 'fire-rate',
+    passiveId: 'firerate_up',
     name: 'Atış hızı +%25',
     description: 'Silahın daha sık ateş eder.',
     apply: (stats) => {
@@ -49,6 +61,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
   },
   {
     id: 'move-speed',
+    passiveId: 'movespeed_up',
     name: 'Hareket hızı +%15',
     description: 'Daha hızlı koşarsın.',
     apply: (stats) => {
@@ -57,6 +70,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
   },
   {
     id: 'max-hp',
+    passiveId: 'maxhp_up',
     name: 'Maks HP +20',
     description: 'Maksimum canın artar ve 20 can yenilersin.',
     apply: (stats) => {
@@ -66,6 +80,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
   },
   {
     id: 'projectile-speed',
+    passiveId: 'projectilespeed_up',
     name: 'Mermi hızı +%30',
     description: 'Mermilerin hedefe daha çabuk ulaşır.',
     apply: (stats) => {

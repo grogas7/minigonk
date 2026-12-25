@@ -28,6 +28,7 @@ export type SoundId =
   | 'player_hit'
   | 'player_death'
   | 'levelup'
+  | 'evolve'
   | 'boss_spawn'
   | 'boss_death'
   | 'boss_hit'
@@ -45,6 +46,8 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   player_hit: { file: 'sounds/player_hit.wav', volume: 0.7, minInterval: 0.1 },
   player_death: { file: 'sounds/player_death.wav', volume: 0.8, minInterval: 0 },
   levelup: { file: 'sounds/levelup.wav', volume: 0.6, minInterval: 0.1 },
+  // Starts after the first notes of the level-up it belongs to.
+  evolve: { file: 'sounds/evolve.wav', volume: 0.9, minInterval: 0, delay: 0.25 },
   boss_spawn: { file: 'sounds/boss_spawn.wav', volume: 0.9, minInterval: 0 },
   boss_death: { file: 'sounds/boss_death.wav', volume: 0.9, minInterval: 0 },
   boss_hit: { file: 'sounds/boss_hit.wav', volume: 0.35, minInterval: 0.08 },

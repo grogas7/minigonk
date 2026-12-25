@@ -91,6 +91,7 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
     audio.play('gameover');
   });
   events.on('player:levelup', () => audio.play('levelup'));
+  events.on('player:evolve', () => audio.play('evolve'));
   events.on('boss:spawned', () => audio.play('boss_spawn'));
   events.on('player:dashed', () => audio.play('dash'));
   events.on('pickup:collected', () => audio.play('pickup'));
@@ -158,17 +159,16 @@ const startRun = (character: CharacterDefinition): void => {
   const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
 
   // Driven by events, so they are not updaters.
-  const hud = new Hud(events, player, player, statsSystem);
-  const upgradeScreen = new UpgradeScreen(
-    events,
-    game,
-    (upgrade) => player.canTakeUpgrade(upgrade),
-    (upgrade) => {
+  const hud = new Hud(events, player, player, statsSystem, player);
+  const upgradeScreen = new UpgradeScreen(events, game, {
+    isAvailable: (upgrade) => player.canTakeUpgrade(upgrade),
+    onSelect: (upgrade) => {
       uiEvents.emit('ui:click', undefined);
       player.applyUpgrade(upgrade);
     },
-    () => pointerLock.lock(),
-  );
+    onEvolutionConfirmed: () => uiEvents.emit('ui:click', undefined),
+    onClose: () => pointerLock.lock(),
+  });
   const fpsCounter = new FpsCounter();
   const controlsHint = new ControlsHint();
 
@@ -230,7 +230,7 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(statsSystem);
   game.addUpdater(spawnSystem);
   game.addUpdater(new EnemyAISystem(spawnSystem.enemies, player));
-  game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem));
+  game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem, events));
   game.addUpdater(projectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, player, events));
   game.addUpdater(particleSystem);

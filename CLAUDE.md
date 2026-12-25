@@ -53,14 +53,24 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
 | `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; ignores height, so nobody can jump over a prop or wall; enemies walk around props, projectiles ignore them) |
-| `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
+| `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; ignores height, so enemies also hit a jumping player; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
-| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact and projectile hits, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
+
+## Weapon evolutions
+
+- `data/weaponEvolutions.ts` lists which weapon evolves into which, and the passive and its level
+  that this takes. The evolved weapons are in `data/weapons.ts`, but have no unlock upgrade.
+- `PlayerStats` counts the level of every upgrade with a `passiveId`. Permanent upgrades do not count.
+- On `player:levelup`, `WeaponSystem` evolves the weapon if it can and `Player` emits
+  `player:evolve`. `ui/UpgradeScreen` then shows the evolution instead of that level's choice.
+- Upgrades carry over to the evolved weapon, as they do for every weapon change.
+- Every evolution happens once per run, and its base weapon is not offered again afterwards.
 
 ## Models
 

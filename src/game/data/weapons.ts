@@ -57,7 +57,39 @@ export const LASER: WeaponDefinition = {
   piercing: 2,
 };
 
-const WEAPONS: readonly WeaponDefinition[] = [PISTOL, SHOTGUN, LASER];
+// Only available through `weaponEvolutions.ts`.
+export const PLASMA_BEAM: WeaponDefinition = {
+  id: 'plasma-beam',
+  name: 'Plasma Beam',
+  damage: 3,
+  fireRate: 12,
+  range: 12,
+  projectileSpeed: 30,
+  color: 0xff00ff,
+  projectileShape: 'beam',
+  piercing: 4,
+};
+
+export const DRAGON_SHOTGUN: WeaponDefinition = {
+  id: 'dragon-shotgun',
+  name: 'Dragon Shotgun',
+  damage: 8,
+  fireRate: 2,
+  range: 6,
+  projectileSpeed: 12,
+  color: 0xff2200,
+  projectileShape: 'arrow',
+  pellets: 8,
+  spread: 0.5,
+};
+
+const WEAPONS: readonly WeaponDefinition[] = [
+  PISTOL,
+  SHOTGUN,
+  LASER,
+  PLASMA_BEAM,
+  DRAGON_SHOTGUN,
+];
 
 export function weaponById(id: string): WeaponDefinition {
   const weapon = WEAPONS.find((candidate) => candidate.id === id);

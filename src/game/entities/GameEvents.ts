@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import type { CameraShake } from '../data/effects';
+import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { Enemy } from './Enemy';
 import type { Player } from './Player';
 import type { Projectile } from './Projectile';
@@ -9,6 +10,12 @@ import type { XpOrb } from './XpOrb';
 export type PlayerHealth = Readonly<Pick<Player, 'hp' | 'maxHp'>>;
 
 export type PlayerProgress = Readonly<Pick<Player, 'level' | 'xp' | 'xpToNext'>>;
+
+export type PlayerWeapon = Readonly<Pick<Player, 'weapon'>>;
+
+/** The weapon is already the evolved one. */
+export type PlayerEvolution = PlayerWeapon &
+  Readonly<Pick<Player, 'position'>> & { readonly evolution: EvolutionDefinition };
 
 export type GameStats = {
   readonly survivalTime: number; // Seconds, excluding time spent paused.
@@ -55,7 +62,9 @@ export type GameEvents = {
   'player:died': PlayerHealth;
   'player:xpgained': PlayerProgress;
   'player:levelup': PlayerProgress;
-  'player:upgraded': PlayerHealth;
+  'player:upgraded': PlayerHealth & PlayerWeapon;
+  /** Follows from a level-up, whose choice it replaces. */
+  'player:evolve': PlayerEvolution;
   'projectile:fired': ProjectileFired;
   'projectile:hit': ProjectileHit;
   'stats:changed': GameStats;

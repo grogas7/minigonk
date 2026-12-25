@@ -4,6 +4,7 @@ import type {
   GameStats,
   PlayerHealth,
   PlayerProgress,
+  PlayerWeapon,
 } from '../entities/GameEvents';
 import { formatTime } from './formatTime';
 
@@ -12,6 +13,7 @@ export class Hud {
   private readonly label: HTMLDivElement;
   private readonly xpFill: HTMLDivElement;
   private readonly levelLabel: HTMLDivElement;
+  private readonly weaponLabel: HTMLDivElement;
   private readonly timerLabel: HTMLDivElement;
   private readonly killsLabel: HTMLDivElement;
   private readonly coinsLabel: HTMLDivElement;
@@ -22,6 +24,7 @@ export class Hud {
     initialHealth: PlayerHealth,
     initialProgress: PlayerProgress,
     initialStats: GameStats,
+    initialWeapon: PlayerWeapon,
   ) {
     const bar = document.createElement('div');
     bar.style.cssText =
@@ -52,6 +55,11 @@ export class Hud {
       'position:absolute;top:32px;left:8px;padding:4px 8px;color:#fff;' +
       'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
 
+    this.weaponLabel = document.createElement('div');
+    this.weaponLabel.style.cssText =
+      'position:absolute;top:60px;left:8px;padding:4px 8px;color:#fff;' +
+      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
+
     this.timerLabel = document.createElement('div');
     this.timerLabel.style.cssText =
       'position:absolute;top:8px;left:50%;transform:translateX(-50%);padding:4px 12px;' +
@@ -72,6 +80,7 @@ export class Hud {
       xpBar,
       bar,
       this.levelLabel,
+      this.weaponLabel,
       this.timerLabel,
       this.killsLabel,
       this.coinsLabel,
@@ -81,8 +90,11 @@ export class Hud {
     this.showHealth(initialHealth);
     this.showProgress(initialProgress);
     this.showStats(initialStats);
+    this.showWeapon(initialWeapon);
     events.on('player:damaged', this.showHealth);
     events.on('player:upgraded', this.showHealth);
+    events.on('player:upgraded', this.showWeapon);
+    events.on('player:evolve', this.showWeapon);
     events.on('player:xpgained', this.showProgress);
     events.on('stats:changed', this.showStats);
   }
@@ -101,6 +113,10 @@ export class Hud {
   private readonly showProgress = ({ level, xp, xpToNext }: PlayerProgress): void => {
     this.xpFill.style.width = `${(xp / xpToNext) * 100}%`;
     this.levelLabel.textContent = `Lv ${level}`;
+  };
+
+  private readonly showWeapon = ({ weapon }: PlayerWeapon): void => {
+    this.weaponLabel.textContent = `Silah: ${weapon.name}`;
   };
 
   private readonly showStats = ({ survivalTime, kills, coins }: GameStats): void => {

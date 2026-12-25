@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
-import { LEVEL_UP_SHAKE, PLAYER_HIT_SHAKE } from '../data/effects';
+import {
+  EVOLUTION_FLASH_COLOR,
+  EVOLUTION_FLASH_DURATION,
+  EVOLUTION_SHAKE,
+  LEVEL_UP_SHAKE,
+  PLAYER_HIT_SHAKE,
+} from '../data/effects';
 import { PLAYER_TINT_MATERIAL, PLAYER_WEAPON_MOUNT } from '../data/models';
 import {
   DASH_LEAN,
@@ -19,7 +25,10 @@ import {
   PLAYER_TURN_SHARPNESS,
 } from '../data/player';
 import type { UpgradeDefinition } from '../data/upgrades';
+import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
+import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import { weaponById } from '../data/weapons';
+import type { WeaponDefinition } from '../data/weapons';
 import { xpForLevel } from '../data/xpCurve';
 import { AnimatedModel } from './AnimatedModel';
 import type { ModelState } from './AnimatedModel';
@@ -46,6 +55,7 @@ export class Player {
   /** Only used without a model. */
   private readonly fallback: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly flash: HitFlash;
+  private readonly evolutionFlash: HitFlash;
   private readonly events: EventBus<GameEvents>;
   /** Where the player turns to, as a rotation around Y. */
   private currentHeading = 0;
@@ -84,10 +94,12 @@ export class Player {
       this.body.add(this.fallback);
     }
     this.mesh.add(this.body, this.hoverRing);
-    this.flash = new HitFlash(
-      this.model?.materials ?? (this.fallback ? [this.fallback.material] : []),
-      PLAYER_HIT_COLOR,
-      PLAYER_HIT_FLASH_DURATION,
+    const materials = this.model?.materials ?? (this.fallback ? [this.fallback.material] : []);
+    this.flash = new HitFlash(materials, PLAYER_HIT_COLOR, PLAYER_HIT_FLASH_DURATION);
+    this.evolutionFlash = new HitFlash(
+      materials,
+      EVOLUTION_FLASH_COLOR,
+      EVOLUTION_FLASH_DURATION,
     );
     this.mesh.position.set(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
   }
@@ -112,6 +124,10 @@ export class Player {
 
   get maxHp(): number {
     return this.stats.maxHp;
+  }
+
+  get weapon(): WeaponDefinition {
+    return this.stats.weapon;
   }
 
   takeDamage(amount: number): void {
@@ -145,15 +161,29 @@ export class Player {
 
   /** Whether the upgrade can be offered at the current level and with the current weapon. */
   canTakeUpgrade({ minLevel = 1, weaponUnlock }: UpgradeDefinition): boolean {
-    return this.level >= minLevel && weaponUnlock !== this.stats.weapon.id;
+    if (this.level < minLevel || weaponUnlock === this.stats.currentWeaponId) {
+      return false;
+    }
+    // Going back to a weapon that has already evolved would be a dead end.
+    return !WEAPON_EVOLUTIONS.some(
+      (evolution) => evolution.baseWeapon === weaponUnlock && this.stats.hasEvolved(evolution),
+    );
   }
 
   applyUpgrade(upgrade: UpgradeDefinition): void {
-    upgrade.apply?.(this.stats);
+    this.stats.applyUpgrade(upgrade);
     if (upgrade.weaponUnlock !== undefined) {
       this.stats.equipWeapon(weaponById(upgrade.weaponUnlock));
     }
     this.events.emit('player:upgraded', this);
+  }
+
+  evolveWeapon(evolution: EvolutionDefinition): void {
+    this.stats.evolve(evolution, weaponById(evolution.evolvedWeapon));
+    this.evolutionFlash.start();
+    const { position, weapon } = this;
+    this.events.emit('player:evolve', { evolution, position, weapon });
+    this.events.emit('camera:shake', EVOLUTION_SHAKE);
   }
 
   /** Moves horizontally and turns into that direction. */
@@ -177,6 +207,7 @@ export class Player {
 
   /** Advances the hit flash, the pose and the turn toward the heading. */
   update(dt: number): void {
+    this.evolutionFlash.update(dt);
     this.flash.update(dt);
     this.model?.play(this.pose());
     this.model?.update(dt);

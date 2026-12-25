@@ -29,8 +29,9 @@ Interface Sounds, Kenney (https://opengameart.org/content/interface-sounds)
 Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-epic-orchestra-loop)
   background    determined_pursuit_loop
 
-Made for this project from synthesized noise, without any third-party material
+Made for this project from synthesized noise and tones, without any third-party material
   dash
+  evolve
 
 
 3D MODELS
