@@ -24,9 +24,26 @@ export const AMBIENT_INTENSITY = 0.05;
 
 export const SHADOW_MAP_SIZE = 4096; // Pixels along each side.
 export const SHADOW_BIAS = -0.0005;
-/** Shadows are drawn on everything between these heights, and this far beyond the arena. */
+/**
+ * Shadows are drawn on everything up to this far from the player on both axes, and between these
+ * heights. The camera is behind the player, so this is close to where the props end.
+ */
+export const SHADOW_DISTANCE = 75; // Units.
 export const SHADOW_RECEIVER_HEIGHT = 6; // Units.
 export const SHADOW_RECEIVER_DEPTH = 5; // Units below the level ground, for the valleys.
-export const SHADOW_MARGIN = 3; // Units.
-/** The tallest things that cast a shadow into the arena, on top of the hills. */
+/** The tallest things that cast a shadow into this area, on top of the hills. */
 export const SHADOW_CASTER_HEIGHT = 18; // Units.
+
+/** How the props are drawn, by their distance from the camera in units. */
+export const PROP_LOD = {
+  /**
+   * A prop gets its simple shape beyond the second distance, and its full one back within the
+   * first. The gap keeps those at the limit from switching back and forth.
+   */
+  fullDistance: 60,
+  simpleDistance: 65,
+  /** Nothing is drawn from here on. */
+  hiddenDistance: 80,
+  /** Props dissolve over this distance before that, because the fog alone does not hide them. */
+  fadeDistance: 14,
+};

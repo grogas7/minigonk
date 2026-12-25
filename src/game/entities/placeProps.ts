@@ -14,6 +14,7 @@ import {
 } from '../data/arena';
 import type { PropDefinition, PropGroup, PropId } from '../data/arena';
 import { PLAYER_START } from '../data/player';
+import { SpatialHash } from '../systems/SpatialHash';
 import type { PropPlacement } from './PropInstances';
 
 /** Groups that find no place with enough space after this many tries are left out. */
@@ -22,6 +23,8 @@ const MAX_GROUP_TRIES = 600;
 const MEMBER_TRIES = 24;
 /** How much farther than necessary neighbors in a group stand apart at most, as a factor. */
 const MAX_LOOSENESS = 1.3;
+/** No two props need more space between them than this. */
+const MAX_SEPARATION = Math.max(PROP_GAP, ...PROP_GROUPS.map(({ separation = 0 }) => separation));
 /** Sunk into the ground, which is not quite even below the prop. */
 const SINK = 0.05; // Units.
 
@@ -42,17 +45,35 @@ type Spot = {
   readonly collisionRadius: number | null;
 };
 
+/** All spots so far. */
+class Spots {
+  readonly all: Spot[] = [];
+  private readonly hash = new SpatialHash<Spot>();
+  /** Reused by every search. */
+  private readonly nearby: Spot[] = [];
+
+  add(spot: Spot): void {
+    this.all.push(spot);
+    this.hash.place(spot, spot.x, spot.z, radiusOf(spot));
+  }
+
+  /** Everyone who could be too close to this spot. Only valid until the next call. */
+  near(spot: Spot): readonly Spot[] {
+    return this.hash.query(spot.x, spot.z, radiusOf(spot) + MAX_SEPARATION, this.nearby);
+  }
+}
+
 /** Spreads the groups of props over the arena. The result is the same every time. */
 export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
   // Seeds the generator; the calls without an argument continue its sequence.
   THREE.MathUtils.seededRandom(PROP_SEED);
-  const spots: Spot[] = [];
+  const spots = new Spots();
   for (const kind of PROP_GROUPS) {
     for (let i = 0; i < kind.count; i++) {
       for (let attempt = 0; attempt < MAX_GROUP_TRIES; attempt++) {
         const members = growGroup(kind, spots, terrain);
         if (members) {
-          spots.push(...members);
+          members.forEach((member) => spots.add(member));
           break;
         }
       }
@@ -60,7 +81,7 @@ export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
   }
 
   const placements = new Map<PropId, PropPlacement[]>();
-  for (const { id, x, z, scale, baseRadius } of spots) {
+  for (const { id, x, z, scale, baseRadius } of spots.all) {
     const list = placements.get(id) ?? [];
     placements.set(id, list);
     const slope = PROPS[id].isFlat ? terrain.getSlopeAt(x, z, baseRadius) : undefined;
@@ -78,14 +99,14 @@ export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
 }
 
 /** A group around a random spot, or null if there is not enough space for its smallest size. */
-function growGroup(kind: PropGroup, others: readonly Spot[], terrain: Terrain): Spot[] | null {
+function growGroup(kind: PropGroup, others: Spots, terrain: Terrain): Spot[] | null {
   const group: Group = { kind };
   const half = ARENA_SIZE / 2;
   const { beside } = kind;
   const center = beside
-    ? createSpotBeside(pick(others.filter(({ id }) => beside.includes(id))), group)
+    ? createSpotBeside(pick(others.all.filter(({ id }) => beside.includes(id))), group)
     : createSpot(group, random(-half, half), random(-half, half));
-  if (!center || !isFree(center, others, terrain)) {
+  if (!center || !isFree(center, others.near(center), terrain)) {
     return null;
   }
   const members = [center];
@@ -104,7 +125,7 @@ function growGroup(kind: PropGroup, others: readonly Spot[], terrain: Terrain): 
 function findNextSpot(
   center: Spot,
   members: readonly Spot[],
-  others: readonly Spot[],
+  others: Spots,
   terrain: Terrain,
 ): Spot | null {
   let best: Spot | null = null;
@@ -124,7 +145,7 @@ function findNextSpot(
     if (
       centerDistance < bestDistance &&
       isFree(spot, members, terrain) &&
-      isFree(spot, others, terrain)
+      isFree(spot, others.near(spot), terrain)
     ) {
       best = spot;
       bestDistance = centerDistance;
@@ -211,6 +232,11 @@ function spacingBetween(a: Spot, b: Spot): number {
   return a.collisionRadius !== null && b.collisionRadius !== null
     ? a.collisionRadius + b.collisionRadius + Math.max(PROP_GAP, separation)
     : a.baseRadius + b.baseRadius + separation;
+}
+
+/** Of the largest circle that `spacingBetween` keeps free. */
+function radiusOf({ baseRadius, collisionRadius }: Spot): number {
+  return Math.max(baseRadius, collisionRadius ?? 0);
 }
 
 /** Only for similar groups, which would look like a single larger one side by side. */

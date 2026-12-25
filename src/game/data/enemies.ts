@@ -116,6 +116,17 @@ export const ORBIT_MARGIN = 0.8; // Units.
 /** How far ahead on the circle they aim. */
 export const ORBIT_LEAD = 0.5; // Radians.
 
+/** Keeps enemies from standing inside each other. */
+export const ENEMY_SEPARATION = {
+  /** Space that two of them want between their middles, as a share of both radii together. */
+  spacing: 0.95,
+  /**
+   * Fastest they move apart, as a share of their own speed. Below 1, or a crowd could hold
+   * someone back for good.
+   */
+  speed: 0.7,
+};
+
 export const ENEMY_PROJECTILE_RADIUS = 0.2; // Units.
 export const ENEMY_PROJECTILE_COLOR = 0xff2a1a;
 /** Brightness of the projectiles. Red alone is too dark to reach the threshold of the bloom. */

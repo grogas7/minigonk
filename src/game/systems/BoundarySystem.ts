@@ -11,6 +11,7 @@ import type { Obstacle } from '../entities/ArenaProps';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
 import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
+import { SpatialHash } from './SpatialHash';
 
 const MAX_DT = 1 / 30;
 
@@ -52,28 +53,45 @@ type EnemyBlocker = {
 export class BoundarySystem {
   private readonly player: Player;
   private readonly enemies: readonly Enemy[];
-  private readonly obstacles: readonly Obstacle[];
+  private readonly enemyHash: SpatialHash<Enemy>;
+  private readonly obstacles = new SpatialHash<Obstacle>();
   private readonly enemyProjectiles: EnemyProjectileSystem;
   private readonly terrain: Terrain;
   private readonly surfaces: readonly Surface[];
-  private readonly enemyBlockers: readonly EnemyBlocker[];
+  private readonly enemyBlockers = new SpatialHash<EnemyBlocker>();
+  // Reused by every search.
+  private readonly nearObstacles: Obstacle[] = [];
+  private readonly nearBlockers: EnemyBlocker[] = [];
   /** Of the latest `pushOut`: its direction, and how deep the position was inside. */
   private readonly push = { x: 0, z: 0, depth: 0 };
 
   constructor(
     player: Player,
     enemies: readonly Enemy[],
+    enemyHash: SpatialHash<Enemy>,
     obstacles: readonly Obstacle[],
     enemyProjectiles: EnemyProjectileSystem,
     terrain: Terrain,
   ) {
     this.player = player;
     this.enemies = enemies;
-    this.obstacles = obstacles;
+    this.enemyHash = enemyHash;
     this.enemyProjectiles = enemyProjectiles;
     this.terrain = terrain;
     this.surfaces = terrain.surfaces;
-    this.enemyBlockers = createEnemyBlockers(terrain.surfaces);
+    for (const obstacle of obstacles) {
+      this.obstacles.place(obstacle, obstacle.x, obstacle.z, obstacle.radius);
+    }
+    for (const blocker of createEnemyBlockers(terrain.surfaces)) {
+      const { minX, maxX, minZ, maxZ } = boundsOf(blocker);
+      this.enemyBlockers.place(
+        blocker,
+        (minX + maxX) / 2,
+        (minZ + maxZ) / 2,
+        (maxX - minX) / 2,
+        (maxZ - minZ) / 2,
+      );
+    }
   }
 
   update(dt: number): void {
@@ -84,6 +102,7 @@ export class BoundarySystem {
       this.walkAroundPlatforms(enemy, clampedDt);
       this.confine(enemy.position, enemy.radius, enemy.goal);
       this.putOnGround(enemy);
+      this.enemyHash.place(enemy, enemy.position.x, enemy.position.z, enemy.radius);
     }
     this.stopProjectiles();
   }
@@ -99,8 +118,14 @@ export class BoundarySystem {
 
   /** Enemies never climb: they walk around the platforms and their ramps. */
   private walkAroundPlatforms(enemy: Enemy, dt: number): void {
-    const width = 2 * enemy.radius;
-    for (const blocker of this.enemyBlockers) {
+    const { position, radius } = enemy;
+    const width = 2 * radius;
+    for (const blocker of this.enemyBlockers.query(
+      position.x,
+      position.z,
+      radius,
+      this.nearBlockers,
+    )) {
       if (width <= blocker.minWidth || width > blocker.maxWidth) {
         continue;
       }
@@ -215,7 +240,12 @@ export class BoundarySystem {
     radius: number,
     goal: Readonly<THREE.Vector3> | null,
   ): void {
-    for (const obstacle of this.obstacles) {
+    for (const obstacle of this.obstacles.query(
+      position.x,
+      position.z,
+      radius,
+      this.nearObstacles,
+    )) {
       const dx = position.x - obstacle.x;
       const dz = position.z - obstacle.z;
       const reach = radius + obstacle.radius;
@@ -310,6 +340,17 @@ function createEnemyBlocker(
     outline: new Outline(corners),
     minWidth,
     maxWidth,
+  };
+}
+
+/** The rectangle around all parts of a blocker. */
+function boundsOf({ rect, annexes }: EnemyBlocker): Rect {
+  const rects = [rect, ...annexes.map((annex) => annex.rect)];
+  return {
+    minX: Math.min(...rects.map(({ minX }) => minX)),
+    maxX: Math.max(...rects.map(({ maxX }) => maxX)),
+    minZ: Math.min(...rects.map(({ minZ }) => minZ)),
+    maxZ: Math.max(...rects.map(({ maxZ }) => maxZ)),
   };
 }
 

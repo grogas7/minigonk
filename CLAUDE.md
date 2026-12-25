@@ -49,13 +49,15 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | System | Responsibility | Status |
 | --- | --- | --- |
 | `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; stands on the hills, platforms and ramps of `core/Terrain`; no fall damage) |
-| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (no separation; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach) |
-| `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time) |
+| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (separates in a second pass, once everyone has moved; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach) |
+| `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time; brings enemies left behind back to the player) |
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
+| `SpatialHash` | Finds enemies, props and platforms near a point | Landed (a data structure, not an updater; see Spatial hash) |
 | `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props, platforms and ramps, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
 | `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props and landmarks open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
+| `LodSystem` | Detail of the props by their distance from the camera, and the area with shadows | Landed (runs after the camera; distances in `PROP_LOD` and `SHADOW_DISTANCE` in `data/graphics.ts`) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; makes an aura pulse instead of firing; also evolves the weapon on level-ups) |
 | `AuraSystem` | Damage and visible field of an aura | Landed (`WeaponSystem` calls `pulse()`; updated after `BoundarySystem`, so that the field does not trail the player; applies damage until `CombatSystem` lands) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing and explosions, detects enemy hits and applies damage until `CombatSystem` lands) |
@@ -70,8 +72,24 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `StatsSystem` | Run statistics: survival time, kills, kill streak, level, coins; banks the coins on every kill | Landed (values of the streak in `data/streaks.ts`; emits `streak:reached`) |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
 
+## Spatial hash
+
+- `systems/SpatialHash` sorts items into square cells of `SPATIAL_CELL_SIZE`. `query()` returns
+  everything in the cells around a point, so the caller still has to check the distance.
+- It is never rebuilt. Whoever moves an enemy calls `SpawnSystem.enemyHash.place()` afterwards, which
+  is almost free within the same cell. `SpawnSystem` adds and removes the enemies.
+- `BoundarySystem` has hashes of its own for the obstacles and the platforms, which never move, and
+  `placeProps` uses one to find free spots.
+- With 500 enemies, `BoundarySystem` takes 0.3 ms per frame for 1361 obstacles. Without the hash it
+  was 1.5 ms for a quarter of them. `EnemyAISystem` takes 0.3 ms including the separation.
+
 ## Enemies
 
+- While the enemy cap is reached, every due spawn moves the farthest enemy beyond
+  `LEFT_BEHIND_DISTANCE` next to the player instead, with the HP it has left. Without that, a player
+  who keeps running has almost nobody around. A boss comes back the same way once the next one is due.
+- `ENEMY_SEPARATION` keeps enemies from standing inside each other. Keep its `speed` below 1, or a
+  crowd could hold someone back for good.
 - `data/enemies.ts` defines the types. `ranged` turns one into a shooter, and `eliteOf()` makes the
   elite variant of any regular type.
 - To add a regular type, add it to `REGULAR_ENEMIES` and to every mix in `data/waves.ts`.
@@ -149,16 +167,29 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - The antialiasing of the canvas does not apply to the composer: `MSAA_SAMPLES` does.
 - There is no SSAO: three.js 0.188 only has it for `WebGPURenderer`.
 - `entities/ArenaLights` has the lights. Only the sun casts shadows; do not add shadows to others.
-  Its shadow camera is fitted once to the arena, so nothing outside receives shadows. A larger
-  `ARENA_SIZE` makes them coarser, which `SHADOW_MAP_SIZE` has to make up for.
+  Its shadow camera follows the player in whole pixels of the shadow map, or the edges would
+  flicker. Nothing farther away than `SHADOW_DISTANCE` receives shadows; a larger one makes them
+  coarser, which `SHADOW_MAP_SIZE` has to make up for.
 - The sun is weak (`SUN_INTENSITY` 1.2), so the hemisphere light, blue from above and orange from
   below, gives most of the light. Raise that one if the arena is too dark; a stronger sun makes the
   shadows harder.
 - `PCFShadowMap` is the soft one: three.js has removed `PCFSoftShadowMap`.
 - New meshes need `castShadow` and `receiveShadow`. `AssetLoader`, `EnemyBatch` and
   `createPropInstances` set them already.
-- 300 enemies in the forest take 9 to 10 ms per frame at 1080p (GTX 1660 Ti, waiting for the GPU).
-  The bloom is about 1 ms of it, the shadow pass half a millisecond.
+- 500 walking enemies and 1800 large props take 10 to 11 ms per frame at 1080p (GTX 1660 Ti, waiting
+  for the GPU). The bloom is about 1 ms of it, the shadow pass half a millisecond.
+
+## Level of detail
+
+- `entities/LodInstances` draws each type of prop with two `InstancedMesh`: the full model near the
+  camera, and a coarse copy from `simplifyShape` beyond. `PROP_LOD` has the distances. Between
+  `fullDistance` and `simpleDistance` a prop stays as it is, so it cannot switch back and forth.
+- Beyond `hiddenDistance` nothing is drawn. The fog covers only 81% there, so `dissolveInDistance`
+  dissolves the props before that. Keep `FOG_DENSITY` and `PROP_LOD` matched: with a thinner fog, the
+  ground behind the last props looks bare.
+- Only the instances that change their mesh are copied, and only then the buffers are uploaded.
+- Landmarks, platforms and cliffs are always drawn. As silhouettes in the fog they show the way.
+- `dissolveInDistance` wraps the `onBeforeCompile` of the material, so call it after `Cutaway`.
 
 ## Models
 
@@ -200,7 +231,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
   in `TERRAIN_NOISE`. `LANDFORMS` adds the large hills and valleys. `Terrain.getHeightAt()` returns its height, on exactly the triangles that are
   drawn, so never evaluate the noise anywhere else. It is level around platforms and within
   `TERRAIN_SPAWN_RADIUS` of the player's start.
-- Slopes reach 40 degrees. Steeper ones, from a smaller `hillSize`, a higher `TERRAIN_HEIGHT` or a
+- `TERRAIN_SEGMENTS` does not follow `ARENA_SIZE` either: a square of the ground is 1.7 units wide.
+- Slopes reach 41 degrees. Steeper ones, from a smaller `hillSize`, a higher `TERRAIN_HEIGHT` or a
   narrower landform, can exceed what `MovementSystem` walks down without leaving the ground
   (`STEP_HEIGHT`).
 - Nothing may assume that the ground is at `GROUND_HEIGHT`. Wide things on a slope stand at
@@ -214,8 +246,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
   because instances cannot fade one by one: in props with `isTall`, in landmarks, and in the cliffs
   while the camera is outside the arena. Sizes: `PROP_CUTAWAY`, `LANDMARK_CUTAWAY` and
   `CLIFF_CUTAWAY`.
-- `PROPS` says how each prop looks and `PROP_GROUPS` where it stands: islands of 8 to 15 trees,
-  groups of 3 to 6 rocks, and single ones as groups of 1. `entities/placeProps` spreads them at
+- `PROPS` says how each prop looks and `PROP_GROUPS` where it stands: 60 islands of 8 to 15 trees,
+  smaller groves between them, groups of 3 to 6 rocks, and single ones as groups of 1. `entities/placeProps` spreads them at
   random but from `PROP_SEED`, so the arena is always the same. No trees grow above
   `HIGHLAND_HEIGHT`, where rocks take their place.
 - A group with `beside` grows at the foot of the props it names, like the flowers under the trees.
@@ -229,18 +261,19 @@ One file per system in `src/game/systems/`. Update the status as they land.
   `LANDMARK_CLEARANCE` of a landmark.
 - `PROP_GROUPS`, `PLATFORMS`, `LANDFORMS` and `LANDMARKS` do not follow `ARENA_SIZE`: adapt them to
   it. Groups that find no place are left out silently, so count them after every change.
-- Props, cliffs and the rocks of landmarks are drawn through `createPropInstances`, with one draw
-  call per model.
+- Cliffs and the rocks of landmarks are drawn through `createPropInstances`, with one draw call per
+  model, and props through `LodInstances`.
 - The fog has `HORIZON_COLOR`, which the sky has at the horizon, so the ground has no visible
   edge. It would swallow the two `MOUNTAIN_RANGES`, which ignore it and have their haze in their
-  colors: dark in front, pale behind. `GROUND_RADIUS` and the mountains must stay within the
-  camera's far plane. Additive materials need `fog: false`.
+  colors: dark in front, pale behind. They must stand behind the corners of the arena, and they and
+  `GROUND_RADIUS` within the camera's far plane. Additive materials need `fog: false`.
 
 ## Landmarks
 
 - `LANDMARKS` places them, at least 25 units from the player's start, and `LANDMARK_SIZES` says how
   much space they take. `Terrain` levels the ground below them within `levelRadius`, at the height
   that the hills have there. On a steep hill keep that small, or its edge becomes a wall.
+- They are 50 to 80 units apart, so that the next one shows up in the fog on the way from the last.
 - `entities/ArenaLandmarks` builds them: walls from the stones of `entities/Masonry`, which needs no
   model files, and the crags from the models of the cliffs. To add a kind, extend `LandmarkKind`,
   `LANDMARK_SIZES` and `BUILDERS`.

@@ -19,7 +19,7 @@ import type { Terrain } from './Terrain';
 
 const NEAR = 0.1;
 /** Beyond the mountains on the far side of the horizon, see `MOUNTAIN_RANGES`. */
-const FAR = 450;
+const FAR = 750;
 /** Smoothing of the followed position and the zoom; higher is faster. */
 const FOLLOW_SHARPNESS = 8;
 /** Much higher, because a view that visibly trails the mouse feels sluggish. */

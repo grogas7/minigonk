@@ -7,6 +7,7 @@ import {
   bossAt,
   enemyAt,
   enemyHpMultiplierAt,
+  LEFT_BEHIND_DISTANCE,
   SPAWN_DISTANCE,
   WAVE_DURATION,
   waveAt,
@@ -14,11 +15,15 @@ import {
 import { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
+import { SpatialHash } from './SpatialHash';
 
 const MAX_DT = 1 / 30;
 
 /** Owns the living enemies and the pool they are recycled through. */
 export class SpawnSystem {
+  /** The living enemies by their place. Whoever moves an enemy also updates it here. */
+  readonly enemyHash = new SpatialHash<Enemy>();
+
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
   private readonly active: Enemy[] = [];
@@ -55,13 +60,21 @@ export class SpawnSystem {
     if (this.timeSinceSpawn < spawnInterval) {
       return;
     }
-    if (this.active.length >= maxEnemies) {
+    const isFull = this.active.length >= maxEnemies;
+    const straggler = isFull ? this.findStraggler() : null;
+    if (isFull && !straggler) {
       // Stay ready, without banking the wait as a burst of spawns.
       this.timeSinceSpawn = spawnInterval;
       return;
     }
     this.timeSinceSpawn -= spawnInterval;
-    this.spawnRegular();
+    if (straggler) {
+      // Instead of a new one, or those left behind would keep the limit used up for good. At the
+      // pace of the wave, or a whole crowd could appear around the player at once.
+      this.placeNearPlayer(straggler);
+    } else {
+      this.spawnRegular();
+    }
   }
 
   /** Removes an enemy from the list, and keeps it for reuse. */
@@ -71,6 +84,7 @@ export class SpawnSystem {
       return;
     }
     this.active.splice(index, 1);
+    this.enemyHash.remove(enemy);
     if (enemy === this.boss) {
       this.boss = null;
     }
@@ -87,7 +101,14 @@ export class SpawnSystem {
   }
 
   private spawnDueBoss(): void {
-    if (this.boss || this.elapsed < this.nextBossNumber * BOSS_INTERVAL) {
+    if (this.elapsed < this.nextBossNumber * BOSS_INTERVAL) {
+      return;
+    }
+    if (this.boss) {
+      // The next one waits for its death, so it must not be lost somewhere in the arena.
+      if (this.distanceToPlayer(this.boss) > LEFT_BEHIND_DISTANCE) {
+        this.placeNearPlayer(this.boss);
+      }
       return;
     }
     this.boss = this.spawn(bossAt(this.nextBossNumber));
@@ -122,17 +143,41 @@ export class SpawnSystem {
     return count;
   }
 
+  /** The regular enemy that is the farthest behind, or null if all of them are close enough. */
+  private findStraggler(): Enemy | null {
+    let farthest: Enemy | null = null;
+    let farthestDistance = LEFT_BEHIND_DISTANCE;
+    for (const enemy of this.active) {
+      const distance = this.distanceToPlayer(enemy);
+      if (distance > farthestDistance && enemy !== this.boss) {
+        farthest = enemy;
+        farthestDistance = distance;
+      }
+    }
+    return farthest;
+  }
+
+  /** On the ground plane. */
+  private distanceToPlayer({ position }: Enemy): number {
+    const { x, z } = this.player.position;
+    return Math.hypot(position.x - x, position.z - z);
+  }
+
   private spawn(definition: EnemyDefinition, xpBonus = 0, hpMultiplier = 1): Enemy {
     const enemy = this.pool.pop() ?? new Enemy(definition, this.events);
     enemy.reset(definition, xpBonus, hpMultiplier);
+    this.active.push(enemy);
+    this.placeNearPlayer(enemy);
+    return enemy;
+  }
 
+  /** In a random direction. BoundarySystem moves it out of props and onto the ground. */
+  private placeNearPlayer(enemy: Enemy): void {
     const angle = Math.random() * Math.PI * 2;
     const limit = ARENA_SIZE / 2 - enemy.radius;
     enemy.position.x = offsetInside(this.player.position.x, Math.cos(angle), limit);
     enemy.position.z = offsetInside(this.player.position.z, Math.sin(angle), limit);
-
-    this.active.push(enemy);
-    return enemy;
+    this.enemyHash.place(enemy, enemy.position.x, enemy.position.z, enemy.radius);
   }
 }
 

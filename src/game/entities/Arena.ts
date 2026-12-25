@@ -16,17 +16,17 @@ export class Arena {
   readonly root = new THREE.Group();
   readonly terrain = new Terrain();
   readonly platforms: ArenaPlatforms;
+  readonly props: ArenaProps;
+  readonly lights = new ArenaLights();
   /** The props and landmarks that block the way. */
   readonly obstacles: readonly Obstacle[];
   /** Opens the view through the cliffs, landmarks and tall props. */
   readonly cutaway = new Cutaway();
 
   private readonly landmarks: ArenaLandmarks;
-  private readonly props: ArenaProps;
   private readonly ground: ArenaGround;
   private readonly cliffs: ArenaCliffs;
   private readonly sky: ArenaSky;
-  private readonly lights = new ArenaLights();
 
   constructor(scene: THREE.Scene, assets: AssetLoader) {
     this.sky = new ArenaSky(scene);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_SIZE } from '../data/arena';
 import type { CutawaySize } from '../data/arena';
+import { DITHER_PATTERN } from './dissolve';
 
 /** Nothing closer to the player than this is cut, and everything from the second distance on. */
 const CUT_NEAR = 0.6; // Units toward the camera.
@@ -78,10 +79,7 @@ export class Cutaway {
           float cutaway = cutawayStrength *
             (1.0 - smoothstep(cutawaySize.x, cutawaySize.y, cutawayDistance)) *
             smoothstep(${CUT_NEAR}, ${CUT_FULL}, (1.0 - cutawayShare) * length(cutawayAxis));
-          // Blends by leaving out pixels in an even pattern, which needs no sorting.
-          float cutawayPattern =
-            fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          if (cutaway > cutawayPattern) discard;`,
+          if (cutaway > ${DITHER_PATTERN}) discard;`,
         );
     };
   }

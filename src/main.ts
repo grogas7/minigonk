@@ -32,6 +32,7 @@ import { EnrageSystem } from './game/systems/EnrageSystem';
 import { FireflySystem } from './game/systems/FireflySystem';
 import { ImpactSystem } from './game/systems/ImpactSystem';
 import { ItemSystem } from './game/systems/ItemSystem';
+import { LodSystem } from './game/systems/LodSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
@@ -224,7 +225,12 @@ const startRun = (character: CharacterDefinition): void => {
     arena.terrain,
   );
   const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
-  const enemyAISystem = new EnemyAISystem(spawnSystem.enemies, player, enemyProjectileSystem);
+  const enemyAISystem = new EnemyAISystem(
+    spawnSystem.enemies,
+    spawnSystem.enemyHash,
+    player,
+    enemyProjectileSystem,
+  );
   const skillSystem = new SkillSystem(player, spawnSystem.enemies, enemyAISystem, input, events);
   const particleSystem = new ParticleSystem(game.scene, events);
   const impactSystem = new ImpactSystem(game.scene, events, arena.terrain);
@@ -304,8 +310,8 @@ const startRun = (character: CharacterDefinition): void => {
   // effects in the same frame. SkillSystem comes before EnemyAISystem, so that slowing the
   // enemies down works at once. BoundarySystem corrects the positions once everyone has moved.
   // The aura and the camera follow the player's final position, and the damage numbers are
-  // projected with the camera's new position. EnemyRenderSystem needs it too, and the final
-  // state of the enemies.
+  // projected with the camera's new position. LodSystem and EnemyRenderSystem need it too, and
+  // the latter also the final state of the enemies.
   // Input is event-driven and polled by its users, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
@@ -328,6 +334,7 @@ const startRun = (character: CharacterDefinition): void => {
     new BoundarySystem(
       player,
       spawnSystem.enemies,
+      spawnSystem.enemyHash,
       arena.obstacles,
       enemyProjectileSystem,
       arena.terrain,
@@ -345,6 +352,7 @@ const startRun = (character: CharacterDefinition): void => {
       arena.cutaway,
     ),
   );
+  game.addUpdater(new LodSystem(orbitCamera.camera, player, arena));
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
   game.addUpdater(hud);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlatformDefinition } from '../data/arena';
 import {
   ATTACK_RANGE_TOLERANCE,
+  ENEMY_SEPARATION,
   MELEE_REACH_HEIGHT,
   ORBIT_LEAD,
   ORBIT_MARGIN,
@@ -10,22 +11,32 @@ import type { RangedAttack } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
 import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
+import type { SpatialHash } from './SpatialHash';
 
 const MAX_DT = 1 / 30;
 
-/** Steers the enemies, and lets the ranged ones shoot. */
+/** Steers the enemies, keeps them apart, and lets the ranged ones shoot. */
 export class EnemyAISystem {
   /** Factor on the speed of all enemies, on top of the player's items. Written by SkillSystem. */
   speedMultiplier = 1;
 
   private readonly enemies: readonly Enemy[];
+  private readonly enemyHash: SpatialHash<Enemy>;
   private readonly player: Player;
   private readonly projectiles: EnemyProjectileSystem;
   /** The middle of the player's body on the surface below, so that jumping does not raise the aim. */
   private readonly aim = new THREE.Vector3();
+  /** Reused by every search. */
+  private readonly neighbors: Enemy[] = [];
 
-  constructor(enemies: readonly Enemy[], player: Player, projectiles: EnemyProjectileSystem) {
+  constructor(
+    enemies: readonly Enemy[],
+    enemyHash: SpatialHash<Enemy>,
+    player: Player,
+    projectiles: EnemyProjectileSystem,
+  ) {
     this.enemies = enemies;
+    this.enemyHash = enemyHash;
     this.player = player;
     this.projectiles = projectiles;
   }
@@ -50,7 +61,43 @@ export class EnemyAISystem {
         enemy.goal.copy(position);
         this.approachGoal(enemy, maxStep);
       }
+      this.enemyHash.place(enemy, enemy.position.x, enemy.position.z, enemy.radius);
     }
+    // Once everyone has moved, or they would avoid places that others are about to leave.
+    for (const enemy of this.enemies) {
+      this.separate(enemy, enemy.speed * clampedDt * ENEMY_SEPARATION.speed);
+    }
+  }
+
+  /** Moves an enemy away from those it overlaps with, by up to `maxStep`. */
+  private separate(enemy: Enemy, maxStep: number): void {
+    const { position, radius } = enemy;
+    let pushX = 0;
+    let pushZ = 0;
+    for (const other of this.enemyHash.query(position.x, position.z, radius, this.neighbors)) {
+      const dx = position.x - other.position.x;
+      const dz = position.z - other.position.z;
+      const spacing = (radius + other.radius) * ENEMY_SEPARATION.spacing;
+      const distanceSq = dx * dx + dz * dz;
+      if (other === enemy || distanceSq >= spacing * spacing) {
+        continue;
+      }
+      const distance = Math.sqrt(distanceSq);
+      // By their areas, so that a boss makes its way through a crowd.
+      const share = other.radius ** 2 / (radius ** 2 + other.radius ** 2);
+      const depth = (spacing - distance) * share;
+      // Two at the same spot have no direction. The first one to move gives them one.
+      pushX += distance > 0 ? (dx / distance) * depth : depth;
+      pushZ += distance > 0 ? (dz / distance) * depth : 0;
+    }
+    const length = Math.hypot(pushX, pushZ);
+    if (length === 0) {
+      return;
+    }
+    const scale = Math.min(1, maxStep / length);
+    position.x += pushX * scale;
+    position.z += pushZ * scale;
+    this.enemyHash.place(enemy, position.x, position.z, radius);
   }
 
   /** Walks along the ground plane toward the goal. */

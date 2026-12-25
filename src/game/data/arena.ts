@@ -1,14 +1,16 @@
 import type { ModelId } from './models';
 
 /** Length of each side of the walkable square. Nobody can leave it. */
-export const ARENA_SIZE = 150; // Units.
+export const ARENA_SIZE = 300; // Units.
+/** Of the squares that `SpatialHash` sorts everything on the ground into. */
+export const SPATIAL_CELL_SIZE = 4; // Units.
 /** Of level ground, below the platforms and at the player's start. The hills start from it. */
 export const GROUND_HEIGHT = 0; // Units.
 
 /** The noise rises and sinks by up to this much; `LANDFORMS` come on top of it. */
 export const TERRAIN_HEIGHT = 2.8; // Units.
 /** Squares along each side of the hilly part of the ground. */
-export const TERRAIN_SEGMENTS = 128;
+export const TERRAIN_SEGMENTS = 192;
 /** How far the hills go on behind the edge of the arena. */
 export const TERRAIN_MARGIN = 14; // Units.
 /** Radius of the level ground around the player's start. */
@@ -43,6 +45,17 @@ export const LANDFORMS: readonly Landform[] = [
   { x: -37, z: 6, radiusX: 18, radiusZ: 20, height: 3.2 },
   { x: 66, z: -28, radiusX: 14, radiusZ: 26, height: -2 },
   { x: -40, z: 44, radiusX: 28, radiusZ: 15, height: -1.8 },
+  { x: -82, z: -90, radiusX: 26, radiusZ: 23, height: 3.2 },
+  { x: -120, z: -50, radiusX: 19, radiusZ: 25, height: 3 },
+  { x: 40, z: -122, radiusX: 27, radiusZ: 18, height: 3.2 },
+  { x: 120, z: -6, radiusX: 21, radiusZ: 27, height: 3.4 },
+  { x: 126, z: -108, radiusX: 18, radiusZ: 22, height: 2.8 },
+  { x: 56, z: 108, radiusX: 24, radiusZ: 20, height: 3.2 },
+  { x: -78, z: 100, radiusX: 27, radiusZ: 21, height: 3.2 },
+  { x: -26, z: 128, radiusX: 22, radiusZ: 14, height: 2.8 },
+  { x: 4, z: -92, radiusX: 25, radiusZ: 17, height: -1.8 },
+  { x: 127, z: 50, radiusX: 15, radiusZ: 25, height: -2 },
+  { x: -122, z: 62, radiusX: 17, radiusZ: 25, height: -2 },
 ];
 /** Above it, no trees grow, and rocks take their place. */
 export const HIGHLAND_HEIGHT = 1.5; // Units.
@@ -83,10 +96,13 @@ export const GROUND_PATCH_SIZE = 17; // Units from one patch to the next, roughl
 export const SKY_COLOR = 0x0a1a3c; // Straight up.
 /** Of the sky at the horizon and of the fog, so that the ground fades into the sky. */
 export const HORIZON_COLOR = 0x143f48;
-/** Thickens with the square of the distance: 12% at 30 units, half at 69, all of it at 200. */
-export const FOG_DENSITY = 0.012;
+/**
+ * Thickens with the square of the distance: 21% at 30 units, 61% at 60 and 81% at 80, where the
+ * last props are (`PROP_LOD`).
+ */
+export const FOG_DENSITY = 0.0162;
 /** The ground reaches this far, where the fog hides its edge. Below the camera's far plane. */
-export const GROUND_RADIUS = 350; // Units.
+export const GROUND_RADIUS = 480; // Units.
 
 export type MountainRange = {
   readonly distance: number; // Units from the middle of the arena.
@@ -96,10 +112,13 @@ export type MountainRange = {
   readonly color: number;
 };
 
-/** Silhouettes at the horizon, from back to front: pale ones in the haze, and dark ones. */
+/**
+ * Silhouettes at the horizon, from back to front: pale ones in the haze, and dark ones. All of
+ * them stand behind the corners of the arena, which are 212 units away.
+ */
 export const MOUNTAIN_RANGES: readonly MountainRange[] = [
-  { distance: 270, minHeight: 34, maxHeight: 78, color: 0x1e4a57 },
-  { distance: 215, minHeight: 14, maxHeight: 44, color: 0x0a1f29 },
+  { distance: 380, minHeight: 48, maxHeight: 110, color: 0x1e4a57 },
+  { distance: 300, minHeight: 20, maxHeight: 62, color: 0x0a1f29 },
 ];
 export const MOUNTAIN_SEED = 7;
 
@@ -273,7 +292,7 @@ export const PROP_GROUPS: readonly PropGroup[] = [
   // The hilltops come first: there is little space on them, and the others fit elsewhere.
   {
     props: ['rock', 'rock', 'cliffCrag'],
-    count: 9,
+    count: 36,
     minSize: 3,
     maxSize: 6,
     separation: 5,
@@ -281,26 +300,35 @@ export const PROP_GROUPS: readonly PropGroup[] = [
   },
   {
     props: ['pine', 'pine', 'pine', 'tree'],
-    count: 12,
+    count: 31,
     minSize: 8,
     maxSize: 15,
-    separation: 5,
+    separation: 9,
     maxGround: HIGHLAND_HEIGHT,
   },
   {
     props: ['tree', 'tree', 'tree', 'pine'],
-    count: 11,
+    count: 29,
     minSize: 8,
     maxSize: 15,
+    separation: 9,
+    maxGround: HIGHLAND_HEIGHT,
+  },
+  { props: ['rock'], count: 36, minSize: 3, maxSize: 6, separation: 5, maxGround: HIGHLAND_HEIGHT },
+  // Between the islands, so that the way from one to the next is not bare.
+  {
+    props: ['tree', 'pine'],
+    count: 150,
+    minSize: 1,
+    maxSize: 3,
     separation: 5,
     maxGround: HIGHLAND_HEIGHT,
   },
-  { props: ['rock'], count: 9, minSize: 3, maxSize: 6, separation: 5, maxGround: HIGHLAND_HEIGHT },
-  { props: ['pillar'], count: 14, minSize: 1, maxSize: 1, separation: 12 },
-  { props: ['bush'], count: 110, minSize: 1, maxSize: 1, separation: 5 },
-  { props: ['pebble'], count: 220, minSize: 1, maxSize: 1 },
-  { props: ['grassTuft'], count: 1000, minSize: 1, maxSize: 1, isGroundCover: true },
-  { props: ['flower'], count: 28, minSize: 1, maxSize: 1, separation: 6, beside: ['tree', 'pine'] },
+  { props: ['pillar'], count: 56, minSize: 1, maxSize: 1, separation: 12 },
+  { props: ['bush'], count: 480, minSize: 1, maxSize: 1, separation: 5 },
+  { props: ['pebble'], count: 880, minSize: 1, maxSize: 1 },
+  { props: ['grassTuft'], count: 4000, minSize: 1, maxSize: 1, isGroundCover: true },
+  { props: ['flower'], count: 112, minSize: 1, maxSize: 1, separation: 6, beside: ['tree', 'pine'] },
 ];
 
 export type RampSide = 'north' | 'south' | 'east' | 'west';
@@ -342,6 +370,31 @@ export const PLATFORMS: readonly PlatformDefinition[] = [
   { x: 6, z: 61, width: 2, depth: 2, height: 1.5 },
   { x: 1, z: 61, width: 4, depth: 4, height: 3, ramp: 'west' },
   { x: 42, z: 59, width: 4, depth: 4, height: 3, ramp: 'north' },
+  // The outer part of the arena, clockwise from the north.
+  { x: 13, z: -132, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: 68, z: -112, width: 2, depth: 2, height: 1.5 },
+  { x: 73, z: -112, width: 4, depth: 4, height: 3, ramp: 'east' },
+  { x: 138, z: -135, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: 132, z: -71, width: 6, depth: 6, height: 4, ramp: 'south' },
+  { x: 99, z: -25, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: 114, z: 25, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: 119, z: 25, width: 2, depth: 2, height: 1.5 },
+  { x: 123, z: 76, width: 4, depth: 4, height: 3, ramp: 'north' },
+  { x: 106, z: 137, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: 66, z: 86, width: 6, depth: 6, height: 4, ramp: 'south' },
+  { x: 53, z: 130, width: 6, depth: 6, height: 4, ramp: 'west' },
+  { x: -10, z: 111, width: 6, depth: 6, height: 4, ramp: 'south' },
+  { x: -70, z: 140, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: -134, z: 138, width: 4, depth: 4, height: 3, ramp: 'east' },
+  { x: -101, z: 98, width: 2, depth: 2, height: 1.5 },
+  { x: -106, z: 98, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: -116, z: 38, width: 6, depth: 6, height: 4, ramp: 'south' },
+  { x: -103, z: -8, width: 6, depth: 6, height: 4, ramp: 'north' },
+  { x: -82, z: -66, width: 4, depth: 4, height: 3, ramp: 'east' },
+  { x: -134, z: -81, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: -139, z: -133, width: 6, depth: 6, height: 4, ramp: 'east' },
+  { x: -57, z: -134, width: 6, depth: 6, height: 4, ramp: 'east' },
+  { x: -27, z: -90, width: 6, depth: 6, height: 4, ramp: 'east' },
 ];
 
 export type ChestPlacement = {
@@ -361,7 +414,15 @@ export const CHESTS: readonly ChestPlacement[] = [
   { x: 9, z: -48, yaw: Math.PI / 2 },
 ];
 
-export type LandmarkKind = 'obelisk' | 'temple' | 'arch' | 'aqueduct' | 'crag';
+export type LandmarkKind =
+  | 'obelisk'
+  | 'temple'
+  | 'rotunda'
+  | 'arch'
+  | 'tetrapylon'
+  | 'gatehouse'
+  | 'aqueduct'
+  | 'crag';
 
 export type LandmarkDefinition = {
   readonly kind: LandmarkKind;
@@ -378,9 +439,15 @@ export const LANDMARKS: readonly LandmarkDefinition[] = [
   { kind: 'obelisk', x: 37, z: 32, yaw: 0.4 },
   { kind: 'temple', x: -44, z: -28, yaw: 0.9 },
   { kind: 'arch', x: -40, z: 44, yaw: 1.3 },
-  { kind: 'aqueduct', x: -4, z: -31, yaw: 0.25 },
   { kind: 'crag', x: 40, z: -16, yaw: 0 },
-  { kind: 'crag', x: -5, z: 46, yaw: 2.4 },
+  { kind: 'aqueduct', x: 4, z: -92, yaw: 0.25 },
+  { kind: 'tetrapylon', x: 88, z: -84, yaw: 0.6 },
+  { kind: 'crag', x: 120, z: -6, yaw: 1.1 },
+  { kind: 'gatehouse', x: 96, z: 84, yaw: -0.8 },
+  { kind: 'temple', x: 10, z: 106, yaw: 2.2 },
+  { kind: 'crag', x: -78, z: 100, yaw: 2.4 },
+  { kind: 'rotunda', x: -116, z: 12, yaw: 0.3 },
+  { kind: 'obelisk', x: -82, z: -90, yaw: 0.9 },
 ];
 
 export type LandmarkSize = {
@@ -393,7 +460,10 @@ export type LandmarkSize = {
 export const LANDMARK_SIZES: Readonly<Record<LandmarkKind, LandmarkSize>> = {
   obelisk: { radius: 6, levelRadius: 2.5 },
   temple: { radius: 6.5, levelRadius: 6.5 },
+  rotunda: { radius: 6.2, levelRadius: 6.2 },
   arch: { radius: 4.5, levelRadius: 4.5 },
+  tetrapylon: { radius: 6, levelRadius: 6 },
+  gatehouse: { radius: 9, levelRadius: 9 },
   aqueduct: { radius: 7.5, levelRadius: 7.5 },
   crag: { radius: 5.5, levelRadius: 0 },
 };

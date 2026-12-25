@@ -10,6 +10,11 @@ export type WaveDefinition = {
 };
 
 export const SPAWN_DISTANCE = 15; // Units from the player.
+/**
+ * Enemies farther from the player than this count as left behind. Far enough for the fog to hide
+ * most of how they disappear.
+ */
+export const LEFT_BEHIND_DISTANCE = 60; // Units.
 export const WAVE_DURATION = 60; // Seconds.
 /** A boss that is due while another one is alive waits for its death. */
 export const BOSS_INTERVAL = 60; // Seconds.

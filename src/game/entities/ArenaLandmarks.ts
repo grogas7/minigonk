@@ -159,7 +159,10 @@ class Site {
 const BUILDERS: Readonly<Record<LandmarkKind, (site: Site) => void>> = {
   obelisk: buildObelisk,
   temple: buildTemple,
+  rotunda: buildRotunda,
   arch: buildArch,
+  tetrapylon: buildTetrapylon,
+  gatehouse: buildGatehouse,
   aqueduct: buildAqueduct,
   crag: buildCrag,
 };
@@ -261,15 +264,164 @@ function buildTemple(site: Site): void {
   addRubble(site, 14);
 }
 
+/** A round temple around an altar, with part of the ring on its columns gone. */
+function buildRotunda(site: Site): void {
+  const columns = 6;
+  const radius = 5;
+  const height = 5.2;
+  site.addFloorStone({
+    x: 0,
+    y: -FOUNDATION,
+    z: 0,
+    width: 11.6,
+    depth: 11.6,
+    height: FOUNDATION + 0.05,
+    sides: 18,
+  });
+  for (let i = 0; i < columns; i++) {
+    const angle = (i / columns) * Math.PI * 2;
+    addColumn(site, Math.cos(angle) * radius, Math.sin(angle) * radius, {
+      width: 1.1,
+      height,
+      drums: i === 1 ? 2 : COLUMN_DRUMS,
+    });
+  }
+  // The sides of the ring, without the two that the broken column has carried.
+  const beamLength = 2 * radius * Math.sin(Math.PI / columns) + 0.9;
+  for (let i = 2; i < columns; i++) {
+    const angle = ((i + 0.5) / columns) * Math.PI * 2;
+    const distance = radius * Math.cos(Math.PI / columns);
+    const side = {
+      x: Math.cos(angle) * distance,
+      z: Math.sin(angle) * distance,
+      // Across the direction away from the middle.
+      yaw: Math.PI / 2 - angle,
+    };
+    site.addStone({ ...side, y: height, width: beamLength, height: 0.8, depth: 1.3 });
+    site.addStone({
+      ...side,
+      y: height + 0.8,
+      width: beamLength + 0.3,
+      topWidth: beamLength - 0.5,
+      height: 0.55,
+      depth: 1.7,
+      topDepth: 1.1,
+    });
+  }
+
+  addBlock(site, 0, 0, 0, 1.8, 0.4);
+  addBlock(site, 0, 0.4, 0, 1.2, 0.9);
+  addBlock(site, 0, 1.3, 0, 1.6, 0.25);
+  site.block(0, 0, 1.1);
+  addRubble(site, 14);
+}
+
 /** A gate, wide enough for everyone. */
 function buildArch(site: Site): void {
   const radius = 2.3;
   const spring = 3.6;
   for (const side of [-1, 1]) {
-    addPier(site, side * (radius + 0.85), spring, 1.7);
+    addPier(site, side * (radius + 0.85), 0, { width: 1.7, height: spring });
   }
-  addArchRing(site, 0, spring, { radius, thickness: 1.1, depth: 1.6 }, 0, ARCH_STONES);
+  addArchRing(site, { x: 0, y: spring, z: 0 }, { radius, thickness: 1.1, depth: 1.6 });
   addRubble(site, 10);
+}
+
+/** Four gates around a crossing, which is open on all sides. */
+function buildTetrapylon(site: Site): void {
+  const ring = { radius: 2.3, thickness: 0.9, depth: 1.5 };
+  const spring = 3.7;
+  const top = spring + ring.radius + ring.thickness;
+  const half = ring.radius + 0.85;
+  for (const x of [-half, half]) {
+    for (const z of [-half, half]) {
+      addPier(site, x, z, { width: 1.7, height: spring });
+      // Fills the corner between two arches, which bend away from it.
+      site.addStone({
+        x,
+        y: spring,
+        z,
+        width: 1.1,
+        depth: 1.1,
+        topWidth: 1.9,
+        topDepth: 1.9,
+        height: top - spring,
+      });
+    }
+  }
+  const beam = { width: 2 * half + 1.9, height: 0.6, depth: 1.8 };
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i * Math.PI) / 2;
+    const x = Math.sin(yaw) * half;
+    const z = Math.cos(yaw) * half;
+    addArchRing(site, { x, y: spring, z, yaw }, ring);
+    // The last side has lost what lay on it. Uneven heights, because the ends overlap.
+    if (i < 3) {
+      site.addStone({ x, y: top - 0.05, z, yaw, ...beam, height: beam.height + i * 0.08 });
+    }
+  }
+  addRubble(site, 14);
+}
+
+/** A wide gate between two narrow ones, below a common wall. */
+function buildGatehouse(site: Site): void {
+  const pierWidth = 1.5;
+  const main = { radius: 2.4, thickness: 0.9, depth: 1.7 };
+  // The narrow ones still let the widest enemy through.
+  const side = { radius: 1.6, thickness: 0.7, depth: 1.5 };
+  const mainSpring = 4.2;
+  const sideSpring = 3.2;
+  const top = mainSpring + main.radius + main.thickness;
+  const sideTop = sideSpring + side.radius + side.thickness;
+  const inner = main.radius + pierWidth / 2;
+  const outer = inner + 2 * side.radius + pierWidth;
+  addArchRing(site, { x: 0, y: mainSpring, z: 0 }, main);
+  for (const sign of [-1, 1]) {
+    const middle = (sign * (inner + outer)) / 2;
+    addPier(site, sign * inner, 0, { width: pierWidth, height: mainSpring });
+    addPier(site, sign * outer, 0, { width: pierWidth, height: sideSpring });
+    addArchRing(site, { x: middle, y: sideSpring, z: 0 }, side);
+    // Between the arches, which bend away from the piers.
+    site.addStone({
+      x: sign * inner,
+      y: mainSpring,
+      z: 0,
+      width: 1,
+      topWidth: 3.8,
+      height: top - mainSpring,
+      depth: 1.3,
+    });
+    site.addStone({
+      x: sign * outer,
+      y: sideSpring,
+      z: 0,
+      width: 0.9,
+      topWidth: 1.7,
+      height: sideTop - sideSpring,
+      depth: 1.3,
+    });
+    // One of the ends has lost the upper half of its wall.
+    site.addStone({
+      x: middle + sign * 0.3,
+      y: sideTop - 0.05,
+      z: 0,
+      width: outer - inner + 1.2,
+      height: sign > 0 ? top - sideTop : (top - sideTop) * 0.45,
+      depth: 1.6,
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    site.addStone({
+      x: (i - 1.5) * 2.1,
+      y: top - 0.05,
+      z: 0,
+      width: 2.05,
+      height: i === 0 ? 0.6 : 1.1,
+      depth: 1.9,
+      yaw: random(-0.03, 0.03),
+    });
+  }
+  addRubble(site, 20);
 }
 
 /** Two arches of a longer row, of which the second has collapsed. */
@@ -278,12 +430,12 @@ function buildAqueduct(site: Site): void {
   const spring = 3.8;
   const ring = { radius: 2, thickness: 0.85, depth: 1.5 };
   const top = spring + ring.radius + ring.thickness;
-  addPier(site, -spacing, spring, 1.7);
-  addPier(site, 0, spring, 1.7);
-  addPier(site, spacing, spring - 0.9, 1.7);
-  addArchRing(site, -spacing / 2, spring, ring, 0, ARCH_STONES);
+  addPier(site, -spacing, 0, { width: 1.7, height: spring });
+  addPier(site, 0, 0, { width: 1.7, height: spring });
+  addPier(site, spacing, 0, { width: 1.7, height: spring - 0.9 });
+  addArchRing(site, { x: -spacing / 2, y: spring, z: 0 }, ring);
   // Only the ends of the second one still hold.
-  addArchRing(site, spacing / 2, spring, ring, ARCH_STONES - 3, ARCH_STONES);
+  addArchRing(site, { x: spacing / 2, y: spring, z: 0 }, ring, ARCH_STONES - 3);
 
   // The wall above the piers, which widens where the arches bend away from it.
   const wall = { y: spring + 0.35, height: top - spring - 0.35, depth: 1.3 };
@@ -373,7 +525,12 @@ function addColumn(
 }
 
 /** A square pillar of several courses, with a wider stone on top for the arches. */
-function addPier(site: Site, x: number, height: number, width: number): void {
+function addPier(
+  site: Site,
+  x: number,
+  z: number,
+  { width, height }: { width: number; height: number },
+): void {
   const courses = 4;
   const capHeight = 0.35;
   const courseHeight = (height - capHeight) / courses;
@@ -383,15 +540,15 @@ function addPier(site: Site, x: number, height: number, width: number): void {
     site.addStone({
       x,
       y,
-      z: 0,
+      z,
       width: courseWidth,
       depth: courseWidth,
       height: (i + 1) * courseHeight - y,
       yaw: random(-0.05, 0.05),
     });
   }
-  addBlock(site, x, height - capHeight, 0, width * 1.15, capHeight);
-  site.block(x, 0, width * 0.6);
+  addBlock(site, x, height - capHeight, z, width * 1.15, capHeight);
+  site.block(x, z, width * 0.6);
 }
 
 type ArchRing = {
@@ -400,31 +557,39 @@ type ArchRing = {
   readonly depth: number;
 };
 
-/** Half a circle of wedges around (x, y), counted from +X. Leaves out all but `from` to `to`. */
+/** The middle of the arch at the height where it begins. At a yaw of 0 it runs along X. */
+type ArchPlacement = {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw?: number; // Radians.
+};
+
+/** Half a circle of wedges, counted from the end toward +X. Leaves out those before `from`. */
 function addArchRing(
   site: Site,
-  x: number,
-  y: number,
+  { x, y, z, yaw = 0 }: ArchPlacement,
   { radius, thickness, depth }: ArchRing,
-  from: number,
-  to: number,
+  from = 0,
 ): void {
   const step = Math.PI / ARCH_STONES;
   const widthPerRadius = 2 * Math.tan(step / 2);
-  for (let i = from; i < to; i++) {
+  for (let i = from; i < ARCH_STONES; i++) {
     const angle = (i + 0.5) * step;
     // The one in the middle locks the others, and sticks out.
     const isKey = i === (ARCH_STONES - 1) / 2;
     const outer = radius + thickness + (isKey ? 0.2 : 0);
+    const along = Math.cos(angle) * radius;
     site.addStone({
-      x: x + Math.cos(angle) * radius,
+      x: x + along * Math.cos(yaw),
       y: y + Math.sin(angle) * radius,
-      z: 0,
+      z: z - along * Math.sin(yaw),
       width: radius * widthPerRadius,
       topWidth: outer * widthPerRadius,
       height: outer - radius,
       depth: depth + (isKey ? 0.2 : 0),
       roll: angle - Math.PI / 2,
+      yaw,
     });
   }
 }
