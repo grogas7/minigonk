@@ -35,6 +35,12 @@ Made for this project from synthesized noise and tones, without any third-party 
   elite_spawn
   enemy_shoot
   boss_enrage
+  chest_open
+  skill_gain
+  skill_bomb
+  skill_heal
+  skill_slow
+  skill_shield
 
 
 3D MODELS

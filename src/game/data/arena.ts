@@ -344,6 +344,23 @@ export const PLATFORMS: readonly PlatformDefinition[] = [
   { x: 42, z: 59, width: 4, depth: 4, height: 3, ramp: 'north' },
 ];
 
+export type ChestPlacement = {
+  readonly x: number;
+  readonly z: number;
+  /** At 0 the lock faces +Z. */
+  readonly yaw: number; // Radians.
+};
+
+/**
+ * The chests of every run: a near one and two farther away, with their locks toward the ramps.
+ * They stand on platforms, because the props and the enemies on the ground leave them no space.
+ */
+export const CHESTS: readonly ChestPlacement[] = [
+  { x: 20, z: 11, yaw: -Math.PI / 2 },
+  { x: -22, z: 26, yaw: Math.PI / 2 },
+  { x: 9, z: -48, yaw: Math.PI / 2 },
+];
+
 export type LandmarkKind = 'obelisk' | 'temple' | 'arch' | 'aqueduct' | 'crag';
 
 export type LandmarkDefinition = {

@@ -7,6 +7,7 @@ const CONTROLS: readonly (readonly [key: string, action: string])[] = [
   ['Space', 'Zıpla'],
   ['Space (havada)', 'Havada süzül'],
   ['Shift', 'Dash'],
+  ['Q', 'Yetenek'],
   ['Esc', 'Duraklat'],
 ];
 

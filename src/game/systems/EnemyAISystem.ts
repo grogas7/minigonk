@@ -15,6 +15,9 @@ const MAX_DT = 1 / 30;
 
 /** Steers the enemies, and lets the ranged ones shoot. */
 export class EnemyAISystem {
+  /** Factor on the speed of all enemies, on top of the player's items. Written by SkillSystem. */
+  speedMultiplier = 1;
+
   private readonly enemies: readonly Enemy[];
   private readonly player: Player;
   private readonly projectiles: EnemyProjectileSystem;
@@ -29,11 +32,13 @@ export class EnemyAISystem {
 
   update(dt: number): void {
     const clampedDt = Math.min(dt, MAX_DT);
-    const { position, groundLevel, platform, radius } = this.player;
+    const { position, groundLevel, platform, radius, stats } = this.player;
+    const speedMultiplier = stats.enemySpeed * this.speedMultiplier;
     this.aim.set(position.x, groundLevel + radius, position.z);
 
     for (const enemy of this.enemies) {
       const { ranged } = enemy.definition;
+      enemy.speedMultiplier = speedMultiplier;
       const maxStep = enemy.speed * clampedDt;
       enemy.orbitedPlatform = null;
       if (ranged) {

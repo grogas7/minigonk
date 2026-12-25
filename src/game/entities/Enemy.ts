@@ -34,6 +34,8 @@ export class Enemy {
   groundLevel = GROUND_HEIGHT;
   /** Steps a boss has been enraged by. Written by EnrageSystem. */
   enrageLevel = 0;
+  /** Factor from the player's items and skills. Written by EnemyAISystem. */
+  speedMultiplier = 1;
 
   private flashTimeLeft = 0;
   private readonly events: EventBus<GameEvents>;
@@ -60,7 +62,8 @@ export class Enemy {
   }
 
   get speed(): number {
-    return this.definition.speed * (1 + this.enrageLevel * BOSS_ENRAGE.speedStep);
+    const { definition, enrageLevel, speedMultiplier } = this;
+    return definition.speed * (1 + enrageLevel * BOSS_ENRAGE.speedStep) * speedMultiplier;
   }
 
   /** Of a contact hit. */
@@ -96,6 +99,7 @@ export class Enemy {
     this.orbitedPlatform = null;
     this.orbitDirection = Math.random() < 0.5 ? 1 : -1;
     this.enrageLevel = 0;
+    this.speedMultiplier = 1;
     // A pooled enemy usually died in the middle of a flash.
     this.flashTimeLeft = 0;
     this.groundLevel = GROUND_HEIGHT;
@@ -103,7 +107,7 @@ export class Enemy {
   }
 
   /** Only reports death; removing the enemy is up to the systems. */
-  takeDamage(amount: number): void {
+  takeDamage(amount: number, isCrit = false): void {
     // Several hits in one frame must not report the same death twice.
     if (this.hp <= 0) {
       return;
@@ -114,6 +118,7 @@ export class Enemy {
       position: this.position,
       amount,
       target: 'enemy',
+      isCrit,
       isBoss: this.isBoss,
     });
     if (this.hp === 0) {

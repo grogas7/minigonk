@@ -31,6 +31,8 @@ export class Projectile {
   readonly radius = PROJECTILE_RADIUS;
   speed = 0;
   damage = 0;
+  /** From 0 to 1. */
+  critChance = 0;
   /** Distance left before the projectile expires. */
   remainingRange = 0;
   /** Enemies it can still pass through. */
@@ -111,7 +113,8 @@ export class Projectile {
     angle: number,
   ): void {
     this.speed = stats.projectileSpeed;
-    this.damage = stats.damage;
+    this.damage = stats.damage * (1 + stats.fireDamage);
+    this.critChance = stats.critChance;
     this.remainingRange = stats.range;
     this.remainingPierces = weapon.piercing ?? 0;
     this.hitEnemies.length = 0;

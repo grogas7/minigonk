@@ -1,5 +1,7 @@
 import type { Vector3 } from 'three';
 import type { CameraShake } from '../data/effects';
+import type { ItemDefinition } from '../data/items';
+import type { SkillDefinition } from '../data/skills';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { Enemy } from './Enemy';
 import type { EnemyProjectile } from './EnemyProjectile';
@@ -46,6 +48,27 @@ export type EnemyContact = {
   readonly color: number;
 };
 
+export type ChestOpened = { readonly position: Readonly<Vector3> };
+
+export type ItemCollected = {
+  readonly item: ItemDefinition;
+  /** How often it was found during the run, including this time. */
+  readonly count: number;
+};
+
+/** The skill at hand, if any. */
+export type SkillStatus = {
+  readonly skill: SkillDefinition | null;
+  /** Seconds until it can be used again; ready at 0. */
+  readonly cooldownLeft: number;
+};
+
+export type SkillUsed = {
+  readonly skill: SkillDefinition;
+  /** Live position of the player; copy it to keep it. */
+  readonly position: Readonly<Vector3>;
+};
+
 /** The live position of the dashing player; copy it to keep it. */
 export type PlayerDash = Readonly<Pick<Player, 'position'>>;
 
@@ -54,24 +77,32 @@ export type GameEvents = {
   /** Repeated with every step that makes the boss stronger. */
   'boss:enraged': Enemy;
   'camera:shake': CameraShake;
+  'chest:opened': ChestOpened;
   'damage:dealt': DamageDealt;
   'elite:spawned': Enemy;
   'enemy:contacted': EnemyContact;
   'enemy:died': Enemy;
   'enemy:fired': EnemyProjectile;
+  /** The item has already changed the stats. */
+  'item:collected': ItemCollected;
   'pickup:collected': PickupCollected;
   'player:damaged': PlayerHealth;
   'player:dashed': PlayerDash;
   /** Repeated during a dash, for the trail. */
   'player:dashtrail': PlayerDash;
   'player:died': PlayerHealth;
+  'player:healed': PlayerHealth;
   'player:xpgained': PlayerProgress;
   'player:levelup': PlayerProgress;
+  /** By a chosen upgrade or an item. */
   'player:upgraded': PlayerHealth & PlayerWeapon;
   /** Follows from a level-up, whose choice it replaces. */
   'player:evolve': PlayerEvolution;
   'projectile:fired': ProjectileFired;
   /** Also of an enemy's projectile, on the player or at the edge of the arena. */
   'projectile:hit': ProjectileHit;
+  /** Replaces the skill that the player had before. */
+  'skill:acquired': SkillDefinition;
+  'skill:used': SkillUsed;
   'stats:changed': GameStats;
 };

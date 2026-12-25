@@ -21,11 +21,13 @@ import { EnemyProjectileSystem } from './game/systems/EnemyProjectileSystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
 import { EnrageSystem } from './game/systems/EnrageSystem';
 import { FireflySystem } from './game/systems/FireflySystem';
+import { ItemSystem } from './game/systems/ItemSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
 import { PickupSystem } from './game/systems/PickupSystem';
 import { ProjectileSystem } from './game/systems/ProjectileSystem';
+import { SkillSystem } from './game/systems/SkillSystem';
 import { SpawnSystem } from './game/systems/SpawnSystem';
 import { StatsSystem } from './game/systems/StatsSystem';
 import { WeaponSystem } from './game/systems/WeaponSystem';
@@ -102,6 +104,9 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
   events.on('enemy:fired', () => audio.play('enemy_shoot'));
   events.on('player:dashed', () => audio.play('dash'));
   events.on('pickup:collected', () => audio.play('pickup'));
+  events.on('chest:opened', () => audio.play('chest_open'));
+  events.on('skill:acquired', () => audio.play('skill_gain'));
+  events.on('skill:used', ({ skill }) => audio.play(skill.sound));
 };
 
 const openSettings = (): void => {
@@ -167,14 +172,16 @@ const startRun = (character: CharacterDefinition): void => {
     arena.terrain,
   );
   const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
+  const enemyAISystem = new EnemyAISystem(spawnSystem.enemies, player, enemyProjectileSystem);
+  const skillSystem = new SkillSystem(player, spawnSystem.enemies, enemyAISystem, input, events);
   const particleSystem = new ParticleSystem(game.scene, events);
   const fireflySystem = new FireflySystem(game.scene, player, arena.terrain);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
   const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
 
-  // Driven by events, so they are not updaters.
-  const hud = new Hud(events, player, player, statsSystem, player);
+  const hud = new Hud(events, player, player, statsSystem, player, skillSystem);
+  // Driven by events, so it is not an updater.
   const upgradeScreen = new UpgradeScreen(events, game, {
     isAvailable: (upgrade) => player.canTakeUpgrade(upgrade),
     onSelect: (upgrade) => {
@@ -237,23 +244,26 @@ const startRun = (character: CharacterDefinition): void => {
   });
 
   // Order matters: the hit flashes advance (the player's on its own, the enemies' in
-  // SpawnSystem) before projectiles and collisions can start new ones, so every flash
-  // is rendered at least once. ParticleSystem comes after both to show new bursts in
-  // the same frame. BoundarySystem corrects the positions once everyone has moved. The
+  // SpawnSystem) before skills, projectiles and collisions can start new ones, so every flash
+  // is rendered at least once. ParticleSystem comes after all three to show new bursts in
+  // the same frame. SkillSystem comes before EnemyAISystem, so that slowing the enemies down
+  // works at once. BoundarySystem corrects the positions once everyone has moved. The
   // camera follows the player's final position, and the damage numbers are projected with the
   // camera's new position. EnemyRenderSystem needs it too, and the final state of the enemies.
-  // Input is event-driven and polled by MovementSystem and the camera, so it needs no updater.
+  // Input is event-driven and polled by its users, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
   game.addUpdater(spawnSystem);
   game.addUpdater(new EnrageSystem(events));
-  game.addUpdater(new EnemyAISystem(spawnSystem.enemies, player, enemyProjectileSystem));
+  game.addUpdater(skillSystem);
+  game.addUpdater(enemyAISystem);
   game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem, events));
   game.addUpdater(projectileSystem);
   game.addUpdater(enemyProjectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events, arena.terrain));
+  game.addUpdater(new ItemSystem(game.scene, player, events, arena.terrain, skillSystem));
   game.addUpdater(new MovementSystem(player, input, orbitCamera, events, arena.terrain));
   game.addUpdater(
     new BoundarySystem(
@@ -277,6 +287,7 @@ const startRun = (character: CharacterDefinition): void => {
   );
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
+  game.addUpdater(hud);
   game.addUpdater(fpsCounter);
   game.addUpdater(controlsHint);
 

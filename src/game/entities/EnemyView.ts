@@ -59,7 +59,8 @@ export class EnemyView {
     this.setFlashing(enemy.isFlashing);
     this.setGlow(enemy.glowColor, enemy.glowIntensity);
     this.model.play(enemy.isMoving ? 'walk' : 'idle');
-    this.model.update(dt);
+    // Slowed enemies would seem to slide otherwise.
+    this.model.update(dt * enemy.speedMultiplier);
   }
 
   dispose(): void {

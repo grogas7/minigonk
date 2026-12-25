@@ -1,5 +1,5 @@
 /**
- * The stats an upgrade may change. Declared here because `data` cannot import
+ * The stats an upgrade or item may change. Declared here because `data` cannot import
  * from `core`; `PlayerStats` implements it.
  */
 export type UpgradableStats = {
@@ -11,6 +11,16 @@ export type UpgradableStats = {
   hp: number;
   /** Extra coins earned. An integer, so that coin totals stay exact. */
   coinBonusPercent: number;
+  /** Of every hit by a projectile, from 0 to 1. */
+  critChance: number;
+  /** Added to the damage of projectiles, as a share of it. */
+  fireDamage: number;
+  /** Factor on the damage the player takes. */
+  damageTaken: number;
+  /** Factor on the distance from which XP orbs fly to the player. */
+  pickupRange: number;
+  /** Factor on the speed of all enemies. */
+  enemySpeed: number;
 };
 
 /** Upgrades whose levels are counted during a run, for `weaponEvolutions.ts`. */

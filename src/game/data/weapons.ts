@@ -19,6 +19,8 @@ export type WeaponDefinition = {
   readonly piercing?: number;
 };
 
+/** Factor on the damage of a critical hit. */
+export const CRIT_MULTIPLIER = 2;
 export const PROJECTILE_RADIUS = 0.15;
 /**
  * Projectiles of both sides hit bodies less than this above or below them. Generous, because

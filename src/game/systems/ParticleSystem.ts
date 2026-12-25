@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import {
   BOSS_DEATH_BURST,
+  CHEST_BURST,
+  CHEST_BURST_COLOR,
   DASH_TRAIL_BURST,
   DASH_TRAIL_COLOR,
   ENEMY_CONTACT_BURST,
@@ -59,6 +61,12 @@ export class ParticleSystem {
     });
     events.on('player:dashtrail', ({ position }) => {
       this.emit(DASH_TRAIL_BURST, position, DASH_TRAIL_COLOR);
+    });
+    events.on('chest:opened', ({ position }) => {
+      this.emit(CHEST_BURST, position, CHEST_BURST_COLOR);
+    });
+    events.on('skill:used', ({ skill, position }) => {
+      this.emit(skill.burst, position, skill.color);
     });
     events.on('projectile:hit', ({ hitPoint, color }) => {
       this.emit(PROJECTILE_HIT_BURST, hitPoint, color);

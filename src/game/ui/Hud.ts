@@ -1,12 +1,19 @@
 import type { EventBus } from '../core/EventBus';
+import { RARITIES } from '../data/items';
+import type { SkillDefinition } from '../data/skills';
 import type {
   GameEvents,
   GameStats,
+  ItemCollected,
   PlayerHealth,
   PlayerProgress,
   PlayerWeapon,
+  SkillStatus,
 } from '../entities/GameEvents';
 import { formatTime } from './formatTime';
+import { SkillIndicator } from './SkillIndicator';
+import { Toasts } from './Toasts';
+import { toCssColor } from './toCssColor';
 
 export class Hud {
   private readonly fill: HTMLDivElement;
@@ -17,6 +24,12 @@ export class Hud {
   private readonly timerLabel: HTMLDivElement;
   private readonly killsLabel: HTMLDivElement;
   private readonly coinsLabel: HTMLDivElement;
+  /** The items found during the run. */
+  private readonly itemRow: HTMLDivElement;
+  /** The labels with the number of copies, by the id of the item. */
+  private readonly itemCounts = new Map<string, HTMLSpanElement>();
+  private readonly skillIndicator: SkillIndicator;
+  private readonly toasts = new Toasts();
   private readonly elements: readonly HTMLElement[];
 
   constructor(
@@ -25,6 +38,7 @@ export class Hud {
     initialProgress: PlayerProgress,
     initialStats: GameStats,
     initialWeapon: PlayerWeapon,
+    skillStatus: SkillStatus,
   ) {
     const bar = document.createElement('div');
     bar.style.cssText =
@@ -76,6 +90,13 @@ export class Hud {
       'position:absolute;top:64px;right:8px;padding:4px 8px;color:#fc3;' +
       'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
 
+    this.itemRow = document.createElement('div');
+    this.itemRow.style.cssText =
+      'position:absolute;left:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;' +
+      'max-width:30vw;pointer-events:none;';
+
+    this.skillIndicator = new SkillIndicator(skillStatus);
+
     this.elements = [
       xpBar,
       bar,
@@ -84,6 +105,9 @@ export class Hud {
       this.timerLabel,
       this.killsLabel,
       this.coinsLabel,
+      this.itemRow,
+      this.skillIndicator.element,
+      this.toasts.element,
     ];
     document.body.append(...this.elements);
 
@@ -92,11 +116,21 @@ export class Hud {
     this.showStats(initialStats);
     this.showWeapon(initialWeapon);
     events.on('player:damaged', this.showHealth);
+    events.on('player:healed', this.showHealth);
     events.on('player:upgraded', this.showHealth);
     events.on('player:upgraded', this.showWeapon);
     events.on('player:evolve', this.showWeapon);
     events.on('player:xpgained', this.showProgress);
     events.on('stats:changed', this.showStats);
+    events.on('item:collected', this.showItem);
+    events.on('skill:acquired', this.skillIndicator.showSkill);
+    events.on('skill:acquired', this.announceSkill);
+  }
+
+  /** Only for what changes with time; everything else follows from events. */
+  update(dt: number): void {
+    this.skillIndicator.update();
+    this.toasts.update(dt);
   }
 
   dispose(): void {
@@ -124,5 +158,33 @@ export class Hud {
     this.timerLabel.textContent = formatTime(survivalTime);
     this.killsLabel.textContent = `Öldürülen: ${kills}`;
     this.coinsLabel.textContent = `Altın: ${coins}`;
+  };
+
+  private readonly showItem = ({ item, count }: ItemCollected): void => {
+    const { id, name, description, rarity, icon } = item;
+    const { color } = RARITIES[rarity];
+    this.toasts.show({ icon, title: `Yeni eşya: ${name}`, description, color });
+
+    let countLabel = this.itemCounts.get(id);
+    if (!countLabel) {
+      const slot = document.createElement('div');
+      slot.style.cssText =
+        'position:relative;box-sizing:border-box;width:38px;height:38px;font-size:20px;' +
+        'line-height:34px;text-align:center;background:rgba(0,0,0,0.5);border-radius:6px;' +
+        `border:2px solid ${toCssColor(color)};`;
+      slot.textContent = icon;
+      countLabel = document.createElement('span');
+      countLabel.style.cssText =
+        'position:absolute;right:2px;bottom:0;color:#fff;font:bold 12px monospace;' +
+        'text-shadow:0 0 3px #000,0 0 3px #000;';
+      slot.append(countLabel);
+      this.itemRow.append(slot);
+      this.itemCounts.set(id, countLabel);
+    }
+    countLabel.textContent = count > 1 ? `×${count}` : '';
+  };
+
+  private readonly announceSkill = ({ icon, name, description, color }: SkillDefinition): void => {
+    this.toasts.show({ icon, title: `Yeni Yetenek: ${name}!`, description, color });
   };
 }

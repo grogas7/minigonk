@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
 import type { Terrain } from '../core/Terrain';
-import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
+import { CRIT_MULTIPLIER, PROJECTILE_HIT_HEIGHT } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import { Projectile } from '../entities/Projectile';
@@ -81,7 +81,8 @@ export class ProjectileSystem {
         .copy(enemy.position)
         .addScaledVector(projectile.direction, -enemy.radius);
       this.events.emit('projectile:hit', projectile);
-      enemy.takeDamage(projectile.damage);
+      const isCrit = Math.random() < projectile.critChance;
+      enemy.takeDamage(projectile.damage * (isCrit ? CRIT_MULTIPLIER : 1), isCrit);
       if (projectile.remainingPierces === 0) {
         this.despawn(projectile);
         return;

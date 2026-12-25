@@ -39,6 +39,12 @@ export type SoundId =
   | 'ui_purchase'
   | 'pickup'
   | 'dash'
+  | 'chest_open'
+  | 'skill_gain'
+  | 'skill_bomb'
+  | 'skill_heal'
+  | 'skill_slow'
+  | 'skill_shield'
   | 'gameover';
 
 // The constant sounds of combat are quiet, so that rare, important ones stand out.
@@ -61,6 +67,13 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   ui_purchase: { file: 'sounds/ui_purchase.wav', volume: 0.6, minInterval: 0.05 },
   pickup: { file: 'sounds/pickup.wav', volume: 0.3, minInterval: 0.05 },
   dash: { file: 'sounds/dash.wav', volume: 0.45, minInterval: 0.1 },
+  chest_open: { file: 'sounds/chest_open.wav', volume: 0.7, minInterval: 0 },
+  // Starts after the first notes of the chest or level-up that it comes from.
+  skill_gain: { file: 'sounds/skill_gain.wav', volume: 0.6, minInterval: 0, delay: 0.3 },
+  skill_bomb: { file: 'sounds/skill_bomb.wav', volume: 0.9, minInterval: 0 },
+  skill_heal: { file: 'sounds/skill_heal.wav', volume: 0.6, minInterval: 0 },
+  skill_slow: { file: 'sounds/skill_slow.wav', volume: 0.7, minInterval: 0 },
+  skill_shield: { file: 'sounds/skill_shield.wav', volume: 0.6, minInterval: 0 },
   // Starts once the player's death has been heard.
   gameover: { file: 'sounds/gameover.wav', volume: 0.7, minInterval: 0, delay: 0.45 },
 };

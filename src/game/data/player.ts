@@ -42,3 +42,8 @@ export const PLAYER_POSE_SHARPNESS = 18;
 export const HOVER_RING_COLOR = 0x66ddff;
 export const HOVER_RING_RADIUS = 0.66; // Units.
 export const HOVER_RING_THICKNESS = 0.06; // Units.
+
+/** The bubble around the player while a skill protects them. */
+export const SHIELD_COLOR = 0x66ddff;
+export const SHIELD_RADIUS = 1.25; // Units.
+export const SHIELD_OPACITY = 0.28;

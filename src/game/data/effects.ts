@@ -60,6 +60,13 @@ export const PROJECTILE_HIT_BURST: ParticleBurst = {
   speed: 4,
 };
 
+export const CHEST_BURST: ParticleBurst = { minCount: 40, maxCount: 48, size: 0.3, speed: 7 };
+export const CHEST_BURST_COLOR = 0xffd24a;
+export const SKILL_BURST: ParticleBurst = { minCount: 36, maxCount: 44, size: 0.3, speed: 8 };
+/** The fastest particles reach the edge of the explosion, 8 units away, as they disappear. */
+export const BOMB_BURST: ParticleBurst = { minCount: 90, maxCount: 100, size: 0.6, speed: 16 };
+export const BOMB_SHAKE: CameraShake = { intensity: 0.45, duration: 0.35 };
+
 /** The glowing specks around the player. */
 export const FIREFLIES = {
   count: 18,

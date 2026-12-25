@@ -34,10 +34,10 @@ Responsibilities of the `src/game/` folders:
 | Folder | Responsibility | Must not |
 | --- | --- | --- |
 | `core/` | Game loop, renderer, post-processing, camera, input, pointer lock, asset loading, audio, the shape of the terrain, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
-| `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups | Contain logic spanning several entities |
+| `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups, chests | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
 | `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
-| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, arena, graphics, audio and camera settings | Contain logic or import Three.js |
+| `data/` | Typed static config: characters, weapons, enemies, waves, upgrades, items, skills, arena, graphics, audio and camera settings | Contain logic or import Three.js |
 
 `data` imports from no other game folder. `core` must not depend on specific systems or
 UI screens, nor on entities; `main.ts` wires them together.
@@ -60,9 +60,11 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
-| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits, evolutions, chests and skills, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `FireflySystem` | Glowing specks that drift around the player | Landed (cosmetic; one `InstancedMesh` of `FIREFLIES.count` in `data/effects.ts`; those left behind come back on the other side) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
+| `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`; owns them and counts the items) |
+| `SkillSystem` | The active skill: rewards, key press, cooldown, timed effects | Landed (one skill at a time; runs before `EnemyAISystem`, whose `speedMultiplier` it sets; implements the `SkillContext` of `data/skills.ts`) |
 | `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
 
@@ -71,7 +73,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - `data/enemies.ts` defines the types. `ranged` turns one into a shooter, and `eliteOf()` makes the
   elite variant of any regular type.
 - To add a regular type, add it to `REGULAR_ENEMIES` and to every mix in `data/waves.ts`.
-- Use `enemy.speed` and `enemy.damage`, not those of the definition: they include the enrage.
+- Use `enemy.speed` and `enemy.damage`, not those of the definition: they include the enrage, and
+  the speed also what slows the enemies down.
 - `Enemy.glowColor` and `glowIntensity` set the emissive glow of elites and enraged bosses. All
   instances of an `EnemyBatch` share one glow, so elites have batches of their own.
 
@@ -84,6 +87,24 @@ One file per system in `src/game/systems/`. Update the status as they land.
   `player:evolve`. `ui/UpgradeScreen` then shows the evolution instead of that level's choice.
 - Upgrades carry over to the evolved weapon, as they do for every weapon change.
 - Every evolution happens once per run, and its base weapon is not offered again afterwards.
+
+## Chests, items and skills
+
+- `CHESTS` in `data/arena.ts` places the chests, once per run. Keep them on platforms: `placeProps`
+  leaves no space for them on the ground. `entities/Chest` builds them from primitive shapes.
+- A chest opens within `CHEST_OPEN_DISTANCE`, measured with the height. It holds a skill with
+  `CHEST_SKILL_CHANCE`, or else an item whose rarity follows the chances in `RARITIES`.
+- Items last for the run, and finding one again adds its effect again. To add one, extend `ITEMS`.
+  A new kind of effect needs a field in `UpgradableStats` and `PlayerStats`, and the system that
+  reads it.
+- Only hits by projectiles can be critical (`critChance`, `CRIT_MULTIPLIER`) and get `fireDamage`.
+  `Player.takeDamage` applies `damageTaken` and the shield.
+- The player has one skill, which a new one replaces, ready at once. Besides the chests, every level
+  that is a multiple of `SKILL_LEVEL_INTERVAL` grants one at random, never the one at hand.
+- To add a skill, extend `SKILLS` with an `activate` that only uses `SkillContext`; extend that and
+  `SkillSystem` for a new kind of effect.
+- `Hud.update()` advances the messages (`ui/Toasts`) and the cooldown (`ui/SkillIndicator`) with the
+  time of the game, so that nothing runs out behind the level-up screen.
 
 ## Graphics
 
@@ -235,13 +256,14 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | Space | Jump |
 | Space in the air | Hover, once per jump |
 | Shift | Dash while held, in the direction of movement or else where the player faces |
+| Q | Use the skill |
 | Mouse | Turn the camera around the player |
 | Mouse wheel | Zoom the camera |
 | Esc | Release the mouse and pause; a click continues |
 | M | Toggle mute, also in the menus |
 
-- `core/Input` owns the keyboard and mouse listeners of a run; `MovementSystem` and
-  `core/OrbitCamera` poll it. Jump and dash presses only count while the pointer is locked.
+- `core/Input` owns the keyboard and mouse listeners of a run; `MovementSystem`, `SkillSystem` and
+  `core/OrbitCamera` poll it. Jump, dash and skill presses only count while the pointer is locked.
 - Jump, dash and hover values are in `data/player.ts`. `MovementSystem` sets `velocityY`,
   `isGrounded`, `isDashing` and `isHovering` on `Player`, which picks the pose from them. A hover
   first stops the rise or fall, and the dash cooldown starts when the dash ends.

@@ -18,6 +18,11 @@ export class PlayerStats implements UpgradableStats {
   maxHp: number;
   hp: number;
   coinBonusPercent = 0;
+  critChance = 0;
+  fireDamage = 0;
+  damageTaken = 1;
+  pickupRange = 1;
+  enemySpeed = 1;
 
   private readonly baseStats: CharacterStats;
   /** How often each passive was taken during the run. Missing ones were never taken. */

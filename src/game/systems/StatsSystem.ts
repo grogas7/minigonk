@@ -17,8 +17,8 @@ export class StatsSystem implements GameStats {
   private readonly events: EventBus<GameEvents>;
   private readonly playerStats: Readonly<PlayerStats>;
   private readonly meta: MetaProgress;
-  /** Coins earned before the player's bonus. */
-  private baseCoins = 0;
+  /** An integer, so that it stays exact. */
+  private coinHundredths = 0;
 
   constructor(
     events: EventBus<GameEvents>,
@@ -50,9 +50,10 @@ export class StatsSystem implements GameStats {
 
   /** Banks right away, so that leaving in the middle of a run loses nothing. */
   private earnCoins(amount: number): void {
-    this.baseCoins += amount;
-    // The bonus applies to the total, so it is not lost to rounding on each kill.
-    const total = Math.floor((this.baseCoins * (100 + this.playerStats.coinBonusPercent)) / 100);
+    // Collected as fractions, so that the bonus is not lost to rounding on each kill. A bonus
+    // found during the run only counts from then on.
+    this.coinHundredths += amount * (100 + this.playerStats.coinBonusPercent);
+    const total = Math.floor(this.coinHundredths / 100);
     this.meta.addCoins(total - this.coins);
     this.coins = total;
   }

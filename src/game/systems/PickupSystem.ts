@@ -33,6 +33,7 @@ export class PickupSystem {
 
   update(dt: number): void {
     const maxStep = XP_ORB_MAGNET_SPEED * Math.min(dt, MAX_DT);
+    const magnetRange = XP_ORB_MAGNET_RANGE * this.player.stats.pickupRange;
     const target = this.player.position;
 
     // Backwards, because despawning removes entries during the loop.
@@ -49,7 +50,7 @@ export class PickupSystem {
         this.despawn(orb);
         this.events.emit('pickup:collected', orb);
         this.player.gainXp(orb.xp);
-      } else if (distance < XP_ORB_MAGNET_RANGE) {
+      } else if (distance < magnetRange) {
         // Capped so that an orb cannot overshoot the player.
         const step = Math.min(maxStep, distance) / distance;
         orb.position.x += dx * step;

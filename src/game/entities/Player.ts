@@ -11,6 +11,7 @@ import {
   LEVEL_UP_SHAKE,
   PLAYER_HIT_SHAKE,
 } from '../data/effects';
+import type { ItemDefinition } from '../data/items';
 import { PLAYER_TINT_MATERIAL, PLAYER_WEAPON_MOUNT } from '../data/models';
 import {
   DASH_LEAN,
@@ -25,6 +26,9 @@ import {
   PLAYER_SIZE,
   PLAYER_START,
   PLAYER_TURN_SHARPNESS,
+  SHIELD_COLOR,
+  SHIELD_OPACITY,
+  SHIELD_RADIUS,
 } from '../data/player';
 import type { UpgradeDefinition } from '../data/upgrades';
 import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
@@ -50,6 +54,8 @@ export class Player {
   isGrounded = true;
   isHovering = false;
   isDashing = false;
+  /** Takes no damage. Written by SkillSystem. */
+  isShielded = false;
   /** Y of the surface below, on which the player stands or would land. */
   groundLevel = GROUND_HEIGHT;
   /** The platform below, also while on its ramp; null above the ground. */
@@ -70,6 +76,7 @@ export class Player {
   private hoverTime = 0;
   /** Shown under the feet while hovering. */
   private readonly hoverRing = createHoverRing();
+  private readonly shield = createShield();
 
   constructor(
     events: EventBus<GameEvents>,
@@ -99,7 +106,7 @@ export class Player {
       );
       this.body.add(this.fallback);
     }
-    this.mesh.add(this.body, this.hoverRing);
+    this.mesh.add(this.body, this.hoverRing, this.shield);
     const materials = this.model?.materials ?? (this.fallback ? [this.fallback.material] : []);
     this.flash = new HitFlash(materials, PLAYER_HIT_COLOR, PLAYER_HIT_FLASH_DURATION);
     this.evolutionFlash = new HitFlash(
@@ -138,18 +145,24 @@ export class Player {
 
   takeDamage(amount: number): void {
     // Hits after death must not report it again.
-    if (this.hp <= 0) {
+    if (this.hp <= 0 || this.isShielded) {
       return;
     }
-    this.stats.hp = Math.max(0, this.hp - amount);
+    const damage = amount * this.stats.damageTaken;
+    this.stats.hp = Math.max(0, this.hp - damage);
     this.flash.start();
 
-    this.events.emit('damage:dealt', { position: this.position, amount, target: 'player' });
+    this.events.emit('damage:dealt', { position: this.position, amount: damage, target: 'player' });
     this.events.emit('player:damaged', this);
     this.events.emit('camera:shake', PLAYER_HIT_SHAKE);
     if (this.hp === 0) {
       this.events.emit('player:died', this);
     }
+  }
+
+  heal(amount: number): void {
+    this.stats.hp = Math.min(this.maxHp, this.hp + amount);
+    this.events.emit('player:healed', this);
   }
 
   gainXp(amount: number): void {
@@ -184,6 +197,11 @@ export class Player {
     this.events.emit('player:upgraded', this);
   }
 
+  applyItem({ apply }: ItemDefinition): void {
+    apply(this.stats);
+    this.events.emit('player:upgraded', this);
+  }
+
   evolveWeapon(evolution: EvolutionDefinition): void {
     this.stats.evolve(evolution, weaponById(evolution.evolvedWeapon));
     this.evolutionFlash.start();
@@ -209,6 +227,8 @@ export class Player {
     this.fallback?.material.dispose();
     this.hoverRing.geometry.dispose();
     this.hoverRing.material.dispose();
+    this.shield.geometry.dispose();
+    this.shield.material.dispose();
   }
 
   /** Advances the hit flash, the pose and the turn toward the heading. */
@@ -239,6 +259,7 @@ export class Player {
   private updateBody(dt: number): void {
     this.hoverTime = this.isHovering ? this.hoverTime + dt : 0;
     this.hoverRing.visible = this.isHovering;
+    this.shield.visible = this.isShielded;
 
     const { position, rotation } = this.body;
     const blend = 1 - Math.exp(-PLAYER_POSE_SHARPNESS * dt);
@@ -259,6 +280,21 @@ function createHoverRing(): THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMater
   ring.position.y = -PLAYER_SIZE / 2;
   ring.visible = false;
   return ring;
+}
+
+function createShield(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> {
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(SHIELD_RADIUS, 24, 16),
+    new THREE.MeshBasicMaterial({
+      color: SHIELD_COLOR,
+      transparent: true,
+      opacity: SHIELD_OPACITY,
+      // Or it would hide the particles and halos inside.
+      depthWrite: false,
+    }),
+  );
+  shield.visible = false;
+  return shield;
 }
 
 /** Puts the weapon into the hand. `object` must not be scaled or placed in the scene yet. */
