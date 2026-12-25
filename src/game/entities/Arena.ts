@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import { Terrain } from '../core/Terrain';
 import { ArenaCliffs } from './ArenaCliffs';
 import { ArenaGround } from './ArenaGround';
 import { ArenaLights } from './ArenaLights';
@@ -8,7 +9,6 @@ import { ArenaProps } from './ArenaProps';
 import type { Obstacle } from './ArenaProps';
 import { ArenaSky } from './ArenaSky';
 import { Cutaway } from './Cutaway';
-import { Terrain } from './Terrain';
 
 /** The static level: ground, cliffs, platforms, props, sky, fog and lighting. */
 export class Arena {
@@ -27,7 +27,7 @@ export class Arena {
   constructor(scene: THREE.Scene, assets: AssetLoader) {
     this.sky = new ArenaSky(scene);
     this.ground = new ArenaGround(assets, this.terrain);
-    this.cliffs = new ArenaCliffs(assets, this.cutaway);
+    this.cliffs = new ArenaCliffs(assets, this.terrain, this.cutaway);
     this.platforms = new ArenaPlatforms(assets, this.terrain);
     this.props = new ArenaProps(assets, this.terrain, this.cutaway);
     this.root.add(

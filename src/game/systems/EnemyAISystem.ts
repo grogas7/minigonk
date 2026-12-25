@@ -123,7 +123,7 @@ export class EnemyAISystem {
     ) {
       return;
     }
-    this.projectiles.spawn(ranged, enemy.position, this.aim);
+    this.projectiles.spawn(ranged, enemy, this.aim);
     enemy.attackCooldown = ranged.attackCooldown;
   }
 }

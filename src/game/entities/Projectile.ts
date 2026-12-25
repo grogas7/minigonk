@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { PlayerStats } from '../core/PlayerStats';
+import type { Terrain } from '../core/Terrain';
 import {
   PROJECTILE_CORE_WHITENESS,
   PROJECTILE_EMISSIVE_INTENSITY,
   PROJECTILE_HALO_OPACITY,
   PROJECTILE_HALO_SCALE,
 } from '../data/effects';
-import { PLAYER_START } from '../data/player';
+import { PLAYER_SIZE } from '../data/player';
 import { ARROW_LENGTH, BEAM_LENGTH, BEAM_RADIUS, PROJECTILE_RADIUS } from '../data/weapons';
 import type { ProjectileShape, WeaponDefinition } from '../data/weapons';
 import type { Enemy } from './Enemy';
@@ -21,6 +22,8 @@ const WHITE = new THREE.Color(0xffffff);
 /** Keeps the descent toward a target straight below finite. */
 const MIN_DISTANCE = 0.01; // Units.
 const UP = new THREE.Vector3(0, 1, 0);
+/** Above the ground, of a shot by a player who stands on it. */
+const FLIGHT_HEIGHT = PLAYER_SIZE / 2; // Units.
 
 export class Projectile {
   readonly mesh: THREE.Mesh;
@@ -54,12 +57,15 @@ export class Projectile {
   });
 
   private readonly halo: THREE.Mesh;
+  private readonly terrain: Terrain;
   /** Units the projectile sinks per unit of flight. */
   private descent = 0;
+  /** Above the ground. */
   private launchHeight = 0;
   private travelled = 0;
 
-  constructor() {
+  constructor(terrain: Terrain) {
+    this.terrain = terrain;
     this.mesh = new THREE.Mesh(GEOMETRIES.ball, this.material);
     // Purely visual: hits still use `radius`.
     this.halo = new THREE.Mesh(GEOMETRIES.ball, this.haloMaterial);
@@ -70,18 +76,26 @@ export class Projectile {
     return this.mesh.position;
   }
 
-  /** Flies on along `direction`, sinking to the height of a shot from the ground. */
+  /**
+   * Flies on along `direction`, sinking to the height of a shot from the ground. It follows the
+   * hills, because the player does not aim and could not avoid shooting into them.
+   */
   advance(distance: number): void {
     this.position.addScaledVector(this.direction, distance);
     this.travelled += distance;
     this.position.y = this.heightBefore(0);
   }
 
-  /** The height it had `distance` units ago. */
+  /** The Y it had `distance` units ago. */
   heightBefore(distance: number): number {
-    return Math.max(
-      PLAYER_START.y,
-      this.launchHeight - this.descent * (this.travelled - distance),
+    const { position, direction } = this;
+    const ground = this.terrain.getHeightAt(
+      position.x - direction.x * distance,
+      position.z - direction.z * distance,
+    );
+    return (
+      ground +
+      Math.max(FLIGHT_HEIGHT, this.launchHeight - this.descent * (this.travelled - distance))
     );
   }
 
@@ -117,13 +131,14 @@ export class Projectile {
       weapon.projectileShape === 'ball' ? PROJECTILE_HALO_SCALE : 1.1,
     );
     this.position.copy(origin);
-    this.launchHeight = origin.y;
+    this.launchHeight = origin.y - this.terrain.getHeightAt(origin.x, origin.z);
     this.travelled = 0;
     this.direction.subVectors(target, origin).setY(0);
     const distance = this.direction.length();
     // A shot from the air or a platform must be down at the target, or it would seem to miss it.
     // Straight below there is no distance, but it still has to come down.
-    this.descent = Math.max(0, origin.y - PLAYER_START.y) / Math.max(distance, MIN_DISTANCE);
+    this.descent =
+      Math.max(0, this.launchHeight - FLIGHT_HEIGHT) / Math.max(distance, MIN_DISTANCE);
     this.direction.normalize().applyAxisAngle(UP, angle);
     this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
     this.alive = true;

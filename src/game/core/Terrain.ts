@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import type { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import {
   ARENA_SIZE,
   GROUND_HEIGHT,
@@ -7,10 +8,10 @@ import {
   RAMP_WIDTH,
   TERRAIN_FLAT_MARGIN,
   TERRAIN_HEIGHT,
-  TERRAIN_HILL_SIZE,
   TERRAIN_MARGIN,
-  TERRAIN_SEED,
+  TERRAIN_NOISE,
   TERRAIN_SEGMENTS,
+  TERRAIN_SPAWN_RADIUS,
 } from '../data/arena';
 import type { PlatformDefinition, RampSide } from '../data/arena';
 import { PLAYER_START } from '../data/player';
@@ -42,6 +43,9 @@ export type Surface = Rect & {
   readonly rampDirection: RampDirection | null;
 };
 
+/** Points checked along the rim of a footprint. */
+const FOOTPRINT_SAMPLES = 12;
+
 /** The shape of everything the player can stand on. The props are not part of it. */
 export class Terrain {
   readonly surfaces: readonly Surface[] = PLATFORMS.flatMap(createSurfaces);
@@ -49,8 +53,19 @@ export class Terrain {
   readonly hills = createHills(this.surfaces);
 
   /** Height of the ground, not counting platforms and ramps. */
-  groundLevelAt(x: number, z: number): number {
+  getHeightAt(x: number, z: number): number {
     return GROUND_HEIGHT + this.hills.at(x, z);
+  }
+
+  /** Height at which something this wide stands on a slope without a gap below it. */
+  getLowestHeightAround(x: number, z: number, radius: number): number {
+    let lowest = this.getHeightAt(x, z);
+    for (let i = 0; i < FOOTPRINT_SAMPLES; i++) {
+      const angle = (i / FOOTPRINT_SAMPLES) * Math.PI * 2;
+      const height = this.getHeightAt(x + Math.cos(angle) * radius, z + Math.sin(angle) * radius);
+      lowest = Math.min(lowest, height);
+    }
+    return lowest;
   }
 
   /**
@@ -114,25 +129,43 @@ export function distanceToRect(rect: Rect, x: number, z: number): number {
 }
 
 function createHills(surfaces: readonly Surface[]): HeightField {
-  const noise = createNoise(TERRAIN_SEED);
+  const noise = createNoise(TERRAIN_NOISE.seed);
   const size = ARENA_SIZE + 2 * TERRAIN_MARGIN;
+  const square = size / TERRAIN_SEGMENTS;
   // One square before the edge, so that the hills meet the flat ground around them.
-  const edge = size / 2 - size / TERRAIN_SEGMENTS;
+  const edge = size / 2 - square;
+  // The squares at the limit of level ground must be level as a whole, up to their far corners.
+  const flatDistance = square * Math.SQRT2;
   return new HeightField(size, TERRAIN_SEGMENTS, (x, z) => {
+    let distance = Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) - TERRAIN_SPAWN_RADIUS;
     // Level around the platforms, or they and the feet of their ramps would hang in the air.
-    let flatDistance = Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z);
     for (const surface of surfaces) {
-      flatDistance = Math.min(flatDistance, distanceToRect(surface, x, z));
+      distance = Math.min(distance, distanceToRect(surface, x, z));
     }
     const edgeDistance = edge - Math.max(Math.abs(x), Math.abs(z));
-    const strength =
-      // Flat for a whole square of the grid, or its far corners would lift the near ones.
-      MathUtils.smoothstep(flatDistance, size / TERRAIN_SEGMENTS, TERRAIN_FLAT_MARGIN) *
-      MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN);
-    const large = noise.noise(x / TERRAIN_HILL_SIZE, z / TERRAIN_HILL_SIZE);
-    const small = noise.noise((x * 2.7) / TERRAIN_HILL_SIZE, (z * 2.7) / TERRAIN_HILL_SIZE);
-    return TERRAIN_HEIGHT * strength * (large * 0.8 + small * 0.2);
+    return (
+      TERRAIN_HEIGHT *
+      MathUtils.smoothstep(distance, flatDistance, flatDistance + TERRAIN_FLAT_MARGIN) *
+      MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN) *
+      fractalNoise(noise, x, z)
+    );
   });
+}
+
+/** Fractal Brownian motion: the sum of ever finer and weaker noise, between -1 and 1. */
+function fractalNoise(noise: SimplexNoise, x: number, z: number): number {
+  const { hillSize, octaves, lacunarity, gain } = TERRAIN_NOISE;
+  let sum = 0;
+  let strength = 1;
+  let totalStrength = 0;
+  let frequency = 1 / hillSize;
+  for (let octave = 0; octave < octaves; octave++) {
+    sum += noise.noise(x * frequency, z * frequency) * strength;
+    totalStrength += strength;
+    strength *= gain;
+    frequency *= lacunarity;
+  }
+  return sum / totalStrength;
 }
 
 function createSurfaces(platform: PlatformDefinition): Surface[] {

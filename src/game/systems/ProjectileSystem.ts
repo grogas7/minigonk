@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
+import type { Terrain } from '../core/Terrain';
 import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
@@ -16,13 +17,20 @@ export class ProjectileSystem {
   private readonly scene: THREE.Scene;
   private readonly enemies: readonly Enemy[];
   private readonly events: EventBus<GameEvents>;
+  private readonly terrain: Terrain;
   private readonly active: Projectile[] = [];
   private readonly pool: Projectile[] = [];
 
-  constructor(scene: THREE.Scene, enemies: readonly Enemy[], events: EventBus<GameEvents>) {
+  constructor(
+    scene: THREE.Scene,
+    enemies: readonly Enemy[],
+    events: EventBus<GameEvents>,
+    terrain: Terrain,
+  ) {
     this.scene = scene;
     this.enemies = enemies;
     this.events = events;
+    this.terrain = terrain;
   }
 
   /** Fires one projectile of the equipped weapon, `angle` radians off the target. */
@@ -32,7 +40,7 @@ export class ProjectileSystem {
     target: THREE.Vector3,
     angle: number,
   ): void {
-    const projectile = this.pool.pop() ?? new Projectile();
+    const projectile = this.pool.pop() ?? new Projectile(this.terrain);
     projectile.reset(stats.weapon, stats, origin, target, angle);
     this.active.push(projectile);
     this.scene.add(projectile.mesh);
@@ -100,12 +108,12 @@ export class ProjectileSystem {
       const offsetX = dx - direction.x * along;
       const offsetZ = dz - direction.z * along;
       const reach = enemy.radius + projectile.radius;
-      const heightGap =
-        Math.abs(projectile.heightBefore(-along) - enemy.position.y) - enemy.radius;
       if (
         along < firstDistance &&
-        heightGap < PROJECTILE_HIT_HEIGHT &&
         offsetX * offsetX + offsetZ * offsetZ < reach * reach &&
+        // Last, because looking up the ground takes the longest.
+        Math.abs(projectile.heightBefore(-along) - enemy.position.y) - enemy.radius <
+          PROJECTILE_HIT_HEIGHT &&
         !hitEnemies.includes(enemy)
       ) {
         first = enemy;

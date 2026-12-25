@@ -1,6 +1,8 @@
 import type { EventBus } from '../core/EventBus';
 import type { Input } from '../core/Input';
 import type { OrbitCamera } from '../core/OrbitCamera';
+import { levelAt } from '../core/Terrain';
+import type { Terrain } from '../core/Terrain';
 import { RAMP_SLOPE } from '../data/arena';
 import { DASH_TRAIL_INTERVAL } from '../data/effects';
 import {
@@ -17,8 +19,6 @@ import {
 } from '../data/player';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
-import { levelAt } from '../entities/Terrain';
-import type { Terrain } from '../entities/Terrain';
 
 const MAX_DT = 1 / 30;
 
@@ -166,7 +166,7 @@ export class MovementSystem {
     const surface = this.terrain.findSurface(x, z, FOOT_RADIUS, maxLevel, maxLevel + climb);
     player.groundLevel = surface
       ? levelAt(surface, x, z)
-      : this.terrain.groundLevelAt(x, z);
+      : this.terrain.getHeightAt(x, z);
     player.platform = surface?.platform ?? null;
   }
 

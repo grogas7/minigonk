@@ -1,11 +1,11 @@
 import type * as THREE from 'three';
+import { distanceToRect, levelAt } from '../core/Terrain';
+import type { Terrain } from '../core/Terrain';
 import { PLATFORMS } from '../data/arena';
 import type { PlatformDefinition } from '../data/arena';
 import type { ArenaPlatforms } from '../entities/ArenaPlatforms';
 import type { Cutaway } from '../entities/Cutaway';
 import type { Player } from '../entities/Player';
-import { distanceToRect, levelAt } from '../entities/Terrain';
-import type { Terrain } from '../entities/Terrain';
 
 const MAX_DT = 0.1;
 /** Points checked between the player and the camera, which is at most 30 units away. */

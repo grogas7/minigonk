@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import { distanceToRect } from '../core/Terrain';
+import type { Terrain } from '../core/Terrain';
 import {
   ARENA_SIZE,
   PROP_CUTAWAY,
@@ -13,12 +15,10 @@ import { PLAYER_START } from '../data/player';
 import type { Cutaway } from './Cutaway';
 import { createPropInstances, PropShape } from './PropInstances';
 import type { PropPlacement } from './PropInstances';
-import { distanceToRect } from './Terrain';
-import type { Terrain } from './Terrain';
 
 /** Props that find no free place after this many tries are left out. */
 const MAX_PLACEMENT_TRIES = 100;
-/** Sunk into the ground, which is not level below the whole prop. */
+/** Sunk into the ground, which is not quite even below the prop. */
 const SINK = 0.05; // Units.
 
 /** A circle on the ground that nobody can enter. */
@@ -74,6 +74,9 @@ function placeProps(terrain: Terrain): Map<PropDefinition, Placement[]> {
     const placements: Placement[] = [];
     result.set(definition, placements);
     const isBlocking = definition.collisionRadius !== undefined;
+    // Not simply the footprint, which is the size of the crown for a tree.
+    const baseRadius =
+      definition.baseRadius ?? definition.collisionRadius ?? definition.footprint;
     for (let i = 0; i < definition.count; i++) {
       for (let attempt = 0; attempt < MAX_PLACEMENT_TRIES; attempt++) {
         const scale = random(definition.minScale, definition.maxScale);
@@ -82,7 +85,7 @@ function placeProps(terrain: Terrain): Map<PropDefinition, Placement[]> {
         const x = random(-limit, limit);
         const z = random(-limit, limit);
         const yaw = random(0, Math.PI * 2);
-        const y = terrain.groundLevelAt(x, z) - SINK;
+        const y = terrain.getLowestHeightAround(x, z, baseRadius * scale) - SINK;
         const placement = { x, y, z, yaw, scale, footprint, isBlocking };
         if (isFree(placement, definition, all, terrain)) {
           all.push(placement);

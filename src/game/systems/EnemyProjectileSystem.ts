@@ -7,6 +7,7 @@ import {
   MAX_ENEMY_PROJECTILES,
 } from '../data/enemies';
 import type { RangedAttack } from '../data/enemies';
+import type { Enemy } from '../entities/Enemy';
 import { EnemyProjectile } from '../entities/EnemyProjectile';
 import type { GameEvents } from '../entities/GameEvents';
 
@@ -46,16 +47,12 @@ export class EnemyProjectileSystem {
     return this.active;
   }
 
-  spawn(
-    attack: RangedAttack,
-    origin: Readonly<THREE.Vector3>,
-    target: Readonly<THREE.Vector3>,
-  ): void {
+  spawn(attack: RangedAttack, shooter: Enemy, target: Readonly<THREE.Vector3>): void {
     if (this.active.length >= MAX_ENEMY_PROJECTILES) {
       return;
     }
     const projectile = this.pool.pop() ?? new EnemyProjectile();
-    projectile.reset(attack, origin, target);
+    projectile.reset(attack, shooter, target);
     this.active.push(projectile);
     this.events.emit('enemy:fired', projectile);
   }

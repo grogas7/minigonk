@@ -33,7 +33,7 @@ Responsibilities of the `src/game/` folders:
 
 | Folder | Responsibility | Must not |
 | --- | --- | --- |
-| `core/` | Game loop, renderer, post-processing, camera, input, pointer lock, asset loading, audio, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
+| `core/` | Game loop, renderer, post-processing, camera, input, pointer lock, asset loading, audio, the shape of the terrain, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
 | `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
 | `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
@@ -48,16 +48,16 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 | System | Responsibility | Status |
 | --- | --- | --- |
-| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; stands on the platforms and ramps of `entities/Terrain`; no fall damage) |
+| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; stands on the hills, platforms and ramps of `core/Terrain`; no fall damage) |
 | `EnemyAISystem` | Enemy steering toward the player and separation | Landed (no separation; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time) |
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the edge) |
+| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
 | `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
-| `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
+| `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
@@ -94,11 +94,12 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - The antialiasing of the canvas does not apply to the composer: `MSAA_SAMPLES` does.
 - There is no SSAO: three.js 0.188 only has it for `WebGPURenderer`.
 - `entities/ArenaLights` has the lights. Only the sun casts shadows; do not add shadows to others.
-  Its shadow camera is fitted once to the arena, so nothing outside receives shadows.
+  Its shadow camera is fitted once to the arena, so nothing outside receives shadows. A larger
+  `ARENA_SIZE` makes them coarser, which `SHADOW_MAP_SIZE` has to make up for.
 - `PCFShadowMap` is the soft one: three.js has removed `PCFSoftShadowMap`.
 - New meshes need `castShadow` and `receiveShadow`. `AssetLoader`, `EnemyBatch` and
   `createPropInstances` set them already.
-- 300 enemies take 6 to 8 ms per frame at 1080p and 11 ms at 4K (GTX 1660 Ti, waiting for the GPU).
+- 300 enemies take 8 to 9 ms per frame at 1080p and 12 ms at 4K (GTX 1660 Ti, waiting for the GPU).
   The bloom is about 1 ms of it, the shadow pass half a millisecond.
 
 ## Models
@@ -136,10 +137,17 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - `entities/Arena` wires the parts of the level: `ArenaGround`, `ArenaCliffs`, `ArenaPlatforms`,
   `ArenaProps`, `ArenaLights` and `ArenaSky`, which owns `scene.background` and `scene.fog` during
   a run. Sizes, colors, fog, cliffs and props are in `data/arena.ts`.
-- The ground has hills up to `TERRAIN_HEIGHT`. `Terrain.groundLevelAt()` returns their height, on
-  exactly the triangles that are drawn. They level out around platforms and the player's start.
-- `ARENA_GROUND` picks one of `GROUNDS`, whose textures are in `public/textures/`. Patches of
-  vertex colors hide the repetition.
+- The ground is a heightmap of fractal noise, up to `TERRAIN_HEIGHT` up and down; its parameters are
+  in `TERRAIN_NOISE`. `Terrain.getHeightAt()` returns its height, on exactly the triangles that are
+  drawn, so never evaluate the noise anywhere else. It is level around platforms and within
+  `TERRAIN_SPAWN_RADIUS` of the player's start.
+- Slopes reach 30 degrees. Steeper ones, from a smaller `hillSize` or a higher `TERRAIN_HEIGHT`, can
+  exceed what `MovementSystem` walks down without leaving the ground (`STEP_HEIGHT`).
+- Nothing may assume that the ground is at `GROUND_HEIGHT`. Wide things on a slope stand at
+  `Terrain.getLowestHeightAround()`, or their lower side would float.
+- `OrbitCamera` rises where a hill would hide the camera or the player.
+- `ARENA_GROUND` picks one of `GROUNDS`, whose textures are in `public/textures/`. Vertex
+  colors turn hollows into grass and hills into dirt, with random patches that hide the repetition.
 - The cliffs stand behind the edge: `ArenaCliffs` places every rock so that none of its vertices is
   closer than the row's `setback`. Keep that wider than the boss's limbs reach beyond its hit area.
 - `entities/Cutaway` opens a hole around the player in what hides them, per pixel in the shader,
@@ -147,7 +155,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
   camera is outside the arena. Sizes: `PROP_CUTAWAY` and `CLIFF_CUTAWAY`.
 - To add a prop, add its model to `data/models.ts` and an entry to `PROPS`. Props are placed
   randomly but from `PROP_SEED`, so the arena is always the same. Keep `PROP_GAP` wider than a
-  boss, or bosses cannot pass. Props without a `collisionRadius` need no gap.
+  boss, or bosses cannot pass. Props without a `collisionRadius` need no gap. Set `baseRadius` if
+  the foot of a model is wider than its `collisionRadius`, or it floats on slopes.
+- The counts in `PROPS` and the list of `PLATFORMS` do not follow `ARENA_SIZE`: adapt them to it.
 - Props and cliffs are drawn through `createPropInstances`, with one draw call per model.
 - The fog has `HORIZON_COLOR`, which the sky has at the horizon, so the ground has no visible
   edge. `GROUND_RADIUS` and the mountains must stay within the camera's far plane. Additive
@@ -156,8 +166,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 ## Platforms
 
 - `PLATFORMS` in `data/arena.ts` lists them; `ramp` names the side with a ramp. Without one, a
-  platform must be within reach of a jump (1.6 units) from the ground or a neighbor.
-- `entities/Terrain` is their shape, for all height queries; `entities/ArenaPlatforms` draws them
+  platform must be within reach of a jump (1.6 units) from the ground or a neighbor. Each one levels
+  the hills around it, so put new ones where the ground is low, or the hills disappear.
+- `core/Terrain` is their shape, for all height queries; `entities/ArenaPlatforms` draws them
   as rock arches with a rough outline, which does not change where anyone can stand.
 - `MovementSystem` sets `groundLevel` and `platform` on `Player`, and `BoundarySystem` sets
   `groundLevel` on `Enemy`. Use them instead of `GROUND_HEIGHT` for everything that depends on

@@ -146,6 +146,7 @@ const startRun = (character: CharacterDefinition): void => {
     input,
     settings: cameraSettings,
     motion: player,
+    terrain: arena.terrain,
   });
   game.setCamera(orbitCamera.camera);
   events.on('camera:shake', ({ intensity, duration }) => orbitCamera.shake(intensity, duration));
@@ -158,7 +159,12 @@ const startRun = (character: CharacterDefinition): void => {
     spawnSystem.enemies,
     assets,
   );
-  const projectileSystem = new ProjectileSystem(game.scene, spawnSystem.enemies, events);
+  const projectileSystem = new ProjectileSystem(
+    game.scene,
+    spawnSystem.enemies,
+    events,
+    arena.terrain,
+  );
   const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
   const particleSystem = new ParticleSystem(game.scene, events);
 
@@ -244,7 +250,7 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(enemyProjectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
-  game.addUpdater(new PickupSystem(game.scene, player, events));
+  game.addUpdater(new PickupSystem(game.scene, player, events, arena.terrain));
   game.addUpdater(new MovementSystem(player, input, orbitCamera, events, arena.terrain));
   game.addUpdater(
     new BoundarySystem(

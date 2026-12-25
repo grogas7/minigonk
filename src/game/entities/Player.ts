@@ -124,11 +124,6 @@ export class Player {
     return this.position.y - PLAYER_SIZE / 2;
   }
 
-  /** Units above the floor of the arena, whether in the air or on a platform. */
-  get height(): number {
-    return this.position.y - PLAYER_START.y;
-  }
-
   get hp(): number {
     return this.stats.hp;
   }

@@ -1,20 +1,30 @@
 import type { ModelId } from './models';
 
 /** Length of each side of the walkable square. Nobody can leave it. */
-export const ARENA_SIZE = 90; // Units.
-/** The mean height of the arena's floor. Only the player gets higher, on the `PLATFORMS`. */
+export const ARENA_SIZE = 150; // Units.
+/** Of level ground, below the platforms and at the player's start. The hills start from it. */
 export const GROUND_HEIGHT = 0; // Units.
 
-/** Largest height of the hills and depth of the hollows. */
-export const TERRAIN_HEIGHT = 0.3; // Units.
+/** The hills rise and the hollows sink by up to this much. */
+export const TERRAIN_HEIGHT = 2.5; // Units.
 /** Squares along each side of the hilly part of the ground. */
-export const TERRAIN_SEGMENTS = 64;
+export const TERRAIN_SEGMENTS = 128;
 /** How far the hills go on behind the edge of the arena. */
 export const TERRAIN_MARGIN = 14; // Units.
-export const TERRAIN_HILL_SIZE = 13; // Units from one hill to the next, roughly.
-/** Around the platforms and the player's start, the ground levels out over this distance. */
-export const TERRAIN_FLAT_MARGIN = 5; // Units.
-export const TERRAIN_SEED = 21;
+/** Radius of the level ground around the player's start. */
+export const TERRAIN_SPAWN_RADIUS = 8; // Units.
+/** The hills begin over this distance around level ground, which the platforms have too. */
+export const TERRAIN_FLAT_MARGIN = 10; // Units.
+/** Fractal noise: every octave adds smaller and lower hills to those of the one before. */
+export const TERRAIN_NOISE = {
+  seed: 21,
+  hillSize: 30, // Units from one of the largest hills to the next, roughly.
+  octaves: 3,
+  /** How much smaller the hills of the next octave are. */
+  lacunarity: 2.2,
+  /** Height of the next octave, as a share of this one's. */
+  gain: 0.3,
+};
 
 export type GroundId = 'meadow' | 'grass' | 'sand' | 'stone' | 'rock';
 
@@ -28,10 +38,9 @@ export type GroundDefinition = {
 };
 
 export const GROUNDS: Readonly<Record<GroundId, GroundDefinition>> = {
-  // Repeats 8 times along each side of the arena.
   meadow: {
     file: 'textures/meadow.jpg',
-    tileSize: ARENA_SIZE / 8,
+    tileSize: 11.25,
     tint: 0x9aa890,
     fallbackColor: 0x2c3a26,
   },
@@ -42,8 +51,12 @@ export const GROUNDS: Readonly<Record<GroundId, GroundDefinition>> = {
 };
 
 export const ARENA_GROUND: GroundId = 'meadow';
-/** Multiplied with the ground in large patches, which hides the repetition of its texture. */
-export const GROUND_PATCH_COLORS = { lush: 0x8fc27a, plain: 0xffffff, dry: 0xc9a27c };
+/** Multiplied with the ground: grass in the hollows, dirt on the hills, plain in between. */
+export const GROUND_COLORS = { grass: 0x8fc27a, plain: 0xffffff, dirt: 0xc9a27c };
+/** How strongly the height colors the ground. At 1, only the highest hills are all dirt. */
+export const GROUND_HEIGHT_TINT = 1.5;
+/** Random patches of the same colors, which hide the repetition of the texture. */
+export const GROUND_PATCH_TINT = 0.6;
 export const GROUND_PATCH_SIZE = 17; // Units from one patch to the next, roughly.
 
 export const SKY_COLOR = 0x0a1a3c; // Straight up.
@@ -125,6 +138,11 @@ export type PropDefinition = {
    * the prop can stand close to others.
    */
   readonly collisionRadius?: number;
+  /**
+   * Of the part that touches the ground, at a scale of 1, if it is wider than `collisionRadius`.
+   * Defaults to that, or else to the footprint.
+   */
+  readonly baseRadius?: number;
   /** Tall props stay out of the middle, where they would hide the fight. */
   readonly minCenterDistance?: number;
   /** Whether it can hide the player, and is then cut open around them. */
@@ -137,7 +155,7 @@ export type PropDefinition = {
 export const PROPS: readonly PropDefinition[] = [
   {
     model: 'rock',
-    count: 15,
+    count: 42,
     minScale: 0.7,
     maxScale: 1.4,
     footprint: 1.5,
@@ -146,18 +164,19 @@ export const PROPS: readonly PropDefinition[] = [
   },
   {
     model: 'tree',
-    count: 16,
+    count: 44,
     minScale: 0.8,
     maxScale: 1.2,
     footprint: 1.2,
     collisionRadius: 0.4,
+    baseRadius: 0.7, // Its roots.
     minCenterDistance: 18,
     isTall: true,
     color: 0x3f6b35,
   },
   {
     model: 'pine',
-    count: 20,
+    count: 56,
     minScale: 0.75,
     maxScale: 1.3,
     footprint: 1.1,
@@ -168,7 +187,7 @@ export const PROPS: readonly PropDefinition[] = [
   },
   {
     model: 'pillar',
-    count: 6,
+    count: 17,
     minScale: 0.9,
     maxScale: 1.1,
     footprint: 0.6,
@@ -176,9 +195,9 @@ export const PROPS: readonly PropDefinition[] = [
     isTall: true,
     color: 0x8a8f98,
   },
-  { model: 'bush', count: 45, minScale: 0.6, maxScale: 1.2, footprint: 0.6, color: 0x47703a },
-  { model: 'pebble', count: 70, minScale: 0.5, maxScale: 1.5, footprint: 0.4, color: 0x6b7078 },
-  { model: 'grassTuft', count: 320, minScale: 0.6, maxScale: 1.4, footprint: 0.3, color: 0x4f7a3a },
+  { model: 'bush', count: 125, minScale: 0.6, maxScale: 1.2, footprint: 0.6, color: 0x47703a },
+  { model: 'pebble', count: 195, minScale: 0.5, maxScale: 1.5, footprint: 0.4, color: 0x6b7078 },
+  { model: 'grassTuft', count: 890, minScale: 0.6, maxScale: 1.4, footprint: 0.3, color: 0x4f7a3a },
 ];
 
 export type RampSide = 'north' | 'south' | 'east' | 'west';
@@ -196,7 +215,8 @@ export type PlatformDefinition = {
 
 /**
  * Enemies stay on the ground and walk underneath, if they fit. A jump reaches 1.6 units, so
- * the small platforms are climbed by jumping, and one of them is a step up to its neighbor.
+ * the small platforms are climbed by jumping, and some of them are a step up to their neighbor.
+ * Every one levels the hills around it, so the outer ones stand where the ground is low anyway.
  */
 export const PLATFORMS: readonly PlatformDefinition[] = [
   { x: 9, z: -9, width: 2, depth: 2, height: 1.5 },
@@ -206,6 +226,18 @@ export const PLATFORMS: readonly PlatformDefinition[] = [
   { x: 6, z: 30, width: 4, depth: 4, height: 3, ramp: 'east' },
   { x: -22, z: 26, width: 6, depth: 6, height: 4, ramp: 'east' },
   { x: 22, z: -28, width: 6, depth: 6, height: 4, ramp: 'west' },
+  { x: 56, z: 4, width: 6, depth: 6, height: 4, ramp: 'west' },
+  { x: 40, z: -45, width: 2, depth: 2, height: 1.5 },
+  { x: 40, z: -40, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: 58, z: -58, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: 9, z: -48, width: 6, depth: 6, height: 4, ramp: 'east' },
+  { x: -25, z: -47, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: -53, z: 2, width: 4, depth: 4, height: 3, ramp: 'south' },
+  { x: -61, z: 27, width: 4, depth: 4, height: 3, ramp: 'east' },
+  { x: -49, z: 61, width: 6, depth: 6, height: 4, ramp: 'east' },
+  { x: 6, z: 61, width: 2, depth: 2, height: 1.5 },
+  { x: 1, z: 61, width: 4, depth: 4, height: 3, ramp: 'west' },
+  { x: 42, z: 59, width: 4, depth: 4, height: 3, ramp: 'north' },
 ];
 
 export const PLATFORM_THICKNESS = 0.45; // Units.

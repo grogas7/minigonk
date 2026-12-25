@@ -1,4 +1,6 @@
 import type * as THREE from 'three';
+import { distanceToRect, levelAt } from '../core/Terrain';
+import type { Rect, Surface, Terrain } from '../core/Terrain';
 import { ARENA_SIZE, PLATFORM_THICKNESS, RAMP_SLOPE } from '../data/arena';
 import {
   ENEMY_DUCK_DISTANCE,
@@ -10,8 +12,6 @@ import { FOOT_RADIUS, STEP_HEIGHT } from '../data/player';
 import type { Obstacle } from '../entities/ArenaProps';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
-import { distanceToRect, levelAt } from '../entities/Terrain';
-import type { Rect, Surface, Terrain } from '../entities/Terrain';
 import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
 
 const MAX_DT = 1 / 30;
@@ -27,7 +27,7 @@ type EnemyBlocker = {
 
 /**
  * Keeps the player and the enemies inside the arena and outside of the props, platforms and
- * ramps, and the enemies on the ground. Enemy projectiles end at the edge.
+ * ramps, and the enemies on the ground. Enemy projectiles end at the edge and at the hills.
  */
 export class BoundarySystem {
   private readonly player: Player;
@@ -123,7 +123,7 @@ export class BoundarySystem {
 
   private putOnGround(enemy: Enemy): void {
     const { position, radius } = enemy;
-    enemy.groundLevel = this.terrain.groundLevelAt(position.x, position.z);
+    enemy.groundLevel = this.terrain.getHeightAt(position.x, position.z);
     position.y = enemy.groundLevel + radius;
   }
 
@@ -165,8 +165,12 @@ export class BoundarySystem {
       if (!projectile) {
         continue;
       }
-      const { x, z } = projectile.position;
-      if (Math.abs(x) >= limit || Math.abs(z) >= limit) {
+      const { x, y, z } = projectile.position;
+      if (
+        Math.abs(x) >= limit ||
+        Math.abs(z) >= limit ||
+        y <= this.terrain.getHeightAt(x, z)
+      ) {
         this.enemyProjectiles.despawn(projectile);
       }
     }

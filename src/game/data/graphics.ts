@@ -21,7 +21,7 @@ export const SKY_LIGHT_INTENSITY = 0.4;
 export const AMBIENT_COLOR = 0xffffff;
 export const AMBIENT_INTENSITY = 0.1;
 
-export const SHADOW_MAP_SIZE = 2048; // Pixels along each side.
+export const SHADOW_MAP_SIZE = 4096; // Pixels along each side.
 export const SHADOW_BIAS = -0.0005;
 /** Shadows are drawn on everything up to this height, and this far beyond the arena. */
 export const SHADOW_RECEIVER_HEIGHT = 6; // Units.

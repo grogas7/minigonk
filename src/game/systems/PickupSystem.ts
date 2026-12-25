@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
+import type { Terrain } from '../core/Terrain';
 import { XP_ORB_MAGNET_RANGE, XP_ORB_MAGNET_SPEED } from '../data/pickups';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
@@ -13,13 +14,20 @@ export class PickupSystem {
   private readonly scene: THREE.Scene;
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
+  private readonly terrain: Terrain;
   private readonly active: XpOrb[] = [];
   private readonly pool: XpOrb[] = [];
 
-  constructor(scene: THREE.Scene, player: Player, events: EventBus<GameEvents>) {
+  constructor(
+    scene: THREE.Scene,
+    player: Player,
+    events: EventBus<GameEvents>,
+    terrain: Terrain,
+  ) {
     this.scene = scene;
     this.player = player;
     this.events = events;
+    this.terrain = terrain;
     events.on('enemy:died', this.dropXp);
   }
 
@@ -47,7 +55,11 @@ export class PickupSystem {
         orb.position.x += dx * step;
         orb.position.z += dz * step;
         // Orbs under a platform rise through it, because the player cannot get to them.
-        orb.position.y += (this.player.groundLevel + orb.radius - orb.position.y) * step;
+        const y =
+          orb.position.y + (this.player.groundLevel + orb.radius - orb.position.y) * step;
+        // The straight way there can lead through a hill.
+        const ground = this.terrain.getHeightAt(orb.position.x, orb.position.z);
+        orb.position.y = Math.max(y, ground + orb.radius);
       }
     }
   }

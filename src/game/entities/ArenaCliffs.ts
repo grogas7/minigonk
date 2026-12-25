@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Terrain } from '../core/Terrain';
 import {
   ARENA_SIZE,
   CLIFF_COLOR,
@@ -8,7 +9,6 @@ import {
   CLIFF_ROWS,
   CLIFF_SEED,
   CLIFF_WIDTH,
-  GROUND_HEIGHT,
 } from '../data/arena';
 import type { CliffRow } from '../data/arena';
 import type { ModelId } from '../data/models';
@@ -31,7 +31,7 @@ export class ArenaCliffs {
   private readonly shapes = new Map<ModelId, PropShape>();
   private readonly meshes: THREE.InstancedMesh[] = [];
 
-  constructor(assets: AssetLoader, cutaway: Cutaway) {
+  constructor(assets: AssetLoader, terrain: Terrain, cutaway: Cutaway) {
     THREE.MathUtils.seededRandom(CLIFF_SEED);
     const placements = new Map<ModelId, PropPlacement[]>();
     for (const row of CLIFF_ROWS) {
@@ -42,7 +42,7 @@ export class ArenaCliffs {
         }
       }
       for (let side = 0; side < 4; side++) {
-        this.placeSide(row, side, placements);
+        this.placeSide(row, side, terrain, placements);
       }
     }
     for (const [model, shape] of this.shapes) {
@@ -66,6 +66,7 @@ export class ArenaCliffs {
   private placeSide(
     { models, spacing, minHeight, maxHeight, setback }: CliffRow,
     side: number,
+    terrain: Terrain,
     placements: Map<ModelId, PropPlacement[]>,
   ): void {
     const turn = (side * Math.PI) / 2;
@@ -85,10 +86,13 @@ export class ArenaCliffs {
       const x = -half + i * spacing + random(-JITTER, JITTER) * spacing;
       const reach = southernReach(shape.geometry, yaw) * scale * CLIFF_WIDTH;
       const z = -ARENA_SIZE / 2 - setback - reach;
+      const turnedX = x * cos + z * sin;
+      const turnedZ = z * cos - x * sin;
+      const base = widestReach(shape.geometry) * scale * CLIFF_WIDTH;
       placements.get(model)?.push({
-        x: x * cos + z * sin,
-        y: GROUND_HEIGHT - scale * SINK,
-        z: z * cos - x * sin,
+        x: turnedX,
+        y: terrain.getLowestHeightAround(turnedX, turnedZ, base) - scale * SINK,
+        z: turnedZ,
         yaw: yaw + turn,
         scale,
         stretch: CLIFF_WIDTH,
@@ -105,6 +109,16 @@ function southernReach(geometry: THREE.BufferGeometry, yaw: number): number {
   let reach = 0;
   for (let i = 0; i < position.count; i++) {
     reach = Math.max(reach, position.getZ(i) * cos - position.getX(i) * sin);
+  }
+  return reach;
+}
+
+/** How far a shape reaches from its origin in any horizontal direction. */
+function widestReach(geometry: THREE.BufferGeometry): number {
+  const position = geometry.getAttribute('position');
+  let reach = 0;
+  for (let i = 0; i < position.count; i++) {
+    reach = Math.max(reach, Math.hypot(position.getX(i), position.getZ(i)));
   }
   return reach;
 }

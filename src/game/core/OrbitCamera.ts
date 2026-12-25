@@ -15,22 +15,29 @@ import {
 } from '../data/camera';
 import type { CameraSettings } from './CameraSettings';
 import type { Input } from './Input';
+import type { Terrain } from './Terrain';
 
 const NEAR = 0.1;
-/** Beyond the mountains at the horizon, see `MOUNTAIN_RANGES`. */
-const FAR = 400;
+/** Beyond the mountains on the far side of the horizon, see `MOUNTAIN_RANGES`. */
+const FAR = 450;
 /** Smoothing of the followed position and the zoom; higher is faster. */
 const FOLLOW_SHARPNESS = 8;
 /** Much higher, because a view that visibly trails the mouse feels sluggish. */
 const ROTATION_SHARPNESS = 30;
 const MAX_DT = 0.1;
+/** Free space between the ground and both the camera and its view of the target. */
+const GROUND_CLEARANCE = 0.4; // Units.
+/** Points checked between the target and the camera, which is at most 30 units away. */
+const SIGHT_SAMPLES = 24;
+/** The first of them: right at the target, the slope it stands on would tilt the view too much. */
+const FIRST_SIGHT_SAMPLE = 3;
 /** Differences in degrees too small to see, at which the field of view stops changing. */
 const FIELD_OF_VIEW_TOLERANCE = 0.01;
 
 /** What the view reacts to besides the target's position. */
 export type TargetMotion = {
   readonly isDashing: boolean;
-  readonly height: number; // Units above the floor of the arena.
+  readonly feet: number; // Y of the soles.
 };
 
 export type OrbitCameraOptions = {
@@ -38,6 +45,7 @@ export type OrbitCameraOptions = {
   /** Read every frame, so that changes made during a run apply at once. */
   readonly settings: Pick<CameraSettings, 'sensitivity'>;
   readonly motion: TargetMotion;
+  readonly terrain: Pick<Terrain, 'getHeightAt'>;
 };
 
 /** Third-person camera: the mouse turns it around the target, the wheel zooms. */
@@ -106,7 +114,7 @@ export class OrbitCamera {
     this.currentDistance += (this.desiredDistance - this.currentDistance) * follow;
     this.currentYaw += (this.desiredYaw - this.currentYaw) * turn;
     this.currentPitch += (this.desiredPitch - this.currentPitch) * turn;
-    this.lookUp += (this.options.motion.height * JUMP_LOOK_UP - this.lookUp) * follow;
+    this.lookUp += (this.targetHeight() * JUMP_LOOK_UP - this.lookUp) * follow;
     this.updateFieldOfView(step);
     this.place();
 
@@ -160,9 +168,33 @@ export class OrbitCamera {
       this.center.y + Math.sin(this.currentPitch) * this.currentDistance,
       this.center.z + Math.cos(this.currentYaw) * horizontal,
     );
+    this.riseAboveHills();
     this.aim.copy(this.target.position);
     this.aim.y += this.lookUp;
     this.camera.lookAt(this.aim);
+  }
+
+  /** Lifts the camera until neither the camera nor the target is behind a hill. */
+  private riseAboveHills(): void {
+    const { center, camera, options } = this;
+    const { position } = camera;
+    let height = position.y;
+    for (let i = FIRST_SIGHT_SAMPLE; i <= SIGHT_SAMPLES; i++) {
+      const share = i / SIGHT_SAMPLES;
+      const ground = options.terrain.getHeightAt(
+        center.x + (position.x - center.x) * share,
+        center.z + (position.z - center.z) * share,
+      );
+      // As high as the view has to start to pass right above this point.
+      height = Math.max(height, center.y + (ground + GROUND_CLEARANCE - center.y) / share);
+    }
+    position.y = height;
+  }
+
+  /** Units above the ground, whether in the air or on a platform. */
+  private targetHeight(): number {
+    const { x, z } = this.target.position;
+    return this.options.motion.feet - this.options.terrain.getHeightAt(x, z);
   }
 
   private currentShake(): number {

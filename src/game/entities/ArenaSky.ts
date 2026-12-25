@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createNoise } from '../core/createNoise';
 import {
   FOG_DENSITY,
   HORIZON_COLOR,
@@ -8,7 +9,6 @@ import {
   SKY_COLOR,
 } from '../data/arena';
 import type { MountainRange } from '../data/arena';
-import { createNoise } from './createNoise';
 
 const GRADIENT_ROWS = 256;
 const MOUNTAIN_SEGMENTS = 144;

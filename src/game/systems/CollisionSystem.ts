@@ -74,10 +74,13 @@ export class CollisionSystem {
     }
   }
 
-  private isInMeleeHeight({ groundLevel }: Enemy): boolean {
+  private isInMeleeHeight(enemy: Enemy): boolean {
+    const { player } = this;
+    // On a hillside both stand on the same ground, however steep it is between them.
+    const enemyLevel = player.platform ? enemy.groundLevel : player.groundLevel;
     return (
-      this.player.groundLevel - groundLevel <= MELEE_REACH_HEIGHT &&
-      this.player.feet - groundLevel <= AIR_REACH_HEIGHT
+      player.groundLevel - enemyLevel <= MELEE_REACH_HEIGHT &&
+      player.feet - enemyLevel <= AIR_REACH_HEIGHT
     );
   }
 

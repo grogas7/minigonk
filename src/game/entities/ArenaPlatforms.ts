@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetLoader } from '../core/AssetLoader';
+import { createNoise } from '../core/createNoise';
+import { levelAt } from '../core/Terrain';
+import type { Surface, Terrain } from '../core/Terrain';
 import {
   GROUND_HEIGHT,
   GROUNDS,
@@ -16,9 +19,6 @@ import {
   PLATFORMS,
 } from '../data/arena';
 import type { PlatformDefinition } from '../data/arena';
-import { createNoise } from './createNoise';
-import { levelAt } from './Terrain';
-import type { Surface, Terrain } from './Terrain';
 
 /** Length of the triangles' sides. Large ones look hewn, like the models of the rocks. */
 const FACET_SIZE = 0.55; // Units.

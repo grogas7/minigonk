@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetLoader } from '../core/AssetLoader';
+import { createNoise } from '../core/createNoise';
+import type { HeightField } from '../core/HeightField';
+import type { Terrain } from '../core/Terrain';
 import {
   ARENA_GROUND,
+  GROUND_COLORS,
   GROUND_HEIGHT,
-  GROUND_PATCH_COLORS,
+  GROUND_HEIGHT_TINT,
   GROUND_PATCH_SIZE,
+  GROUND_PATCH_TINT,
   GROUND_RADIUS,
   GROUNDS,
   TERRAIN_FLAT_MARGIN,
-  TERRAIN_SEED,
+  TERRAIN_HEIGHT,
+  TERRAIN_NOISE,
 } from '../data/arena';
-import { createNoise } from './createNoise';
-import type { HeightField } from './HeightField';
-import type { Terrain } from './Terrain';
 
 /** The hilly ground of the arena, and the flat ground around it that ends in the fog. */
 export class ArenaGround {
@@ -70,13 +73,13 @@ function createSurroundings(halfHole: number): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(shape, 24).rotateX(-Math.PI / 2);
 }
 
-/** Lays the texture over the ground, and colors it in patches that fade out toward its edge. */
+/** Lays the texture over the ground, and colors it by its height and in random patches. */
 function paint(geometry: THREE.BufferGeometry, halfHills: number): THREE.BufferGeometry {
   const { tileSize } = GROUNDS[ARENA_GROUND];
-  const noise = createNoise(TERRAIN_SEED + 1);
-  const lush = new THREE.Color(GROUND_PATCH_COLORS.lush);
-  const plain = new THREE.Color(GROUND_PATCH_COLORS.plain);
-  const dry = new THREE.Color(GROUND_PATCH_COLORS.dry);
+  const noise = createNoise(TERRAIN_NOISE.seed + 1);
+  const grass = new THREE.Color(GROUND_COLORS.grass);
+  const plain = new THREE.Color(GROUND_COLORS.plain);
+  const dirt = new THREE.Color(GROUND_COLORS.dirt);
   const color = new THREE.Color();
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
@@ -88,10 +91,13 @@ function paint(geometry: THREE.BufferGeometry, halfHills: number): THREE.BufferG
     uv.setXY(i, x / tileSize, -z / tileSize);
     const edgeDistance = halfHills - Math.max(Math.abs(x), Math.abs(z));
     const patch =
-      (noise.noise(x / GROUND_PATCH_SIZE, z / GROUND_PATCH_SIZE) * 0.75 +
-        noise.noise((x * 3) / GROUND_PATCH_SIZE, (z * 3) / GROUND_PATCH_SIZE) * 0.35) *
-      THREE.MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN);
-    color.copy(plain).lerp(patch > 0 ? lush : dry, Math.min(1, Math.abs(patch) * 1.4));
+      noise.noise(x / GROUND_PATCH_SIZE, z / GROUND_PATCH_SIZE) * 0.7 +
+      noise.noise((x * 3) / GROUND_PATCH_SIZE, (z * 3) / GROUND_PATCH_SIZE) * 0.3;
+    // The hills level out toward the edge by themselves, but the patches do not.
+    const dryness =
+      (position.getY(i) / TERRAIN_HEIGHT) * GROUND_HEIGHT_TINT +
+      patch * GROUND_PATCH_TINT * THREE.MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN);
+    color.copy(plain).lerp(dryness > 0 ? dirt : grass, Math.min(1, Math.abs(dryness)));
     color.toArray(colors, i * 3);
   }
   return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
