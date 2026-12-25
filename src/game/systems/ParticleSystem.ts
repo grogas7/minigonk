@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import {
   BOSS_DEATH_BURST,
+  DASH_TRAIL_BURST,
+  DASH_TRAIL_COLOR,
   ENEMY_CONTACT_BURST,
   ENEMY_DEATH_BURST,
   MAX_PARTICLES,
@@ -50,6 +52,9 @@ export class ParticleSystem {
     });
     events.on('enemy:contacted', ({ position, color }) => {
       this.emit(ENEMY_CONTACT_BURST, position, color);
+    });
+    events.on('player:dashtrail', ({ position }) => {
+      this.emit(DASH_TRAIL_BURST, position, DASH_TRAIL_COLOR);
     });
     events.on('projectile:hit', ({ hitPoint, color }) => {
       this.emit(PROJECTILE_HIT_BURST, hitPoint, color);

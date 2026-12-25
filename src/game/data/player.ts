@@ -1,10 +1,36 @@
+import { GROUND_HEIGHT } from './arena';
+
 export const PLAYER_SIZE = 1;
 
 // Half the size on Y so the cube rests on the ground plane.
-export const PLAYER_START = { x: 0, y: PLAYER_SIZE / 2, z: 0 };
+export const PLAYER_START = { x: 0, y: GROUND_HEIGHT + PLAYER_SIZE / 2, z: 0 };
 
 export const PLAYER_HIT_COLOR = 0xff0000;
 export const PLAYER_HIT_FLASH_DURATION = 0.1; // Seconds.
 
 /** How quickly the model turns into the direction of movement; higher is faster. */
 export const PLAYER_TURN_SHARPNESS = 15;
+
+export const GRAVITY = -20; // Units per second squared.
+/** Upward speed at takeoff, which reaches 1.6 units with the gravity above. */
+export const JUMP_VELOCITY = 8; // Units per second.
+
+/** Longest hover; landing ends it early. */
+export const HOVER_DURATION = 0.5; // Seconds.
+export const HOVER_GRAVITY_MULT = 0.3;
+
+export const DASH_SPEED_MULT = 2;
+/** Longest dash; releasing the key ends it early. */
+export const DASH_DURATION = 0.4; // Seconds.
+export const DASH_COOLDOWN = 0.8; // Seconds from the end of one dash to the next.
+
+/** How far the player leans forward during a dash. */
+export const DASH_LEAN = 0.35; // Radians.
+export const HOVER_BOB_HEIGHT = 0.08; // Units up and down.
+export const HOVER_BOB_SPEED = 14; // Radians per second.
+/** How quickly the player takes on and leaves these poses; higher is faster. */
+export const PLAYER_POSE_SHARPNESS = 18;
+
+export const HOVER_RING_COLOR = 0x66ddff;
+export const HOVER_RING_RADIUS = 0.55; // Units.
+export const HOVER_RING_THICKNESS = 0.05; // Units.

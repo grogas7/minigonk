@@ -6,6 +6,7 @@ import {
   PROJECTILE_HALO_OPACITY,
   PROJECTILE_HALO_SCALE,
 } from '../data/effects';
+import { PLAYER_START } from '../data/player';
 import { ARROW_LENGTH, BEAM_LENGTH, BEAM_RADIUS, PROJECTILE_RADIUS } from '../data/weapons';
 import type { ProjectileShape, WeaponDefinition } from '../data/weapons';
 import type { Enemy } from './Enemy';
@@ -51,6 +52,8 @@ export class Projectile {
   });
 
   private readonly halo: THREE.Mesh;
+  /** Units the projectile sinks per unit of flight. */
+  private descent = 0;
 
   constructor() {
     this.mesh = new THREE.Mesh(GEOMETRIES.ball, this.material);
@@ -61,6 +64,12 @@ export class Projectile {
 
   get position(): THREE.Vector3 {
     return this.mesh.position;
+  }
+
+  /** Flies on along `direction`, sinking to the height of a shot from the ground. */
+  advance(distance: number): void {
+    this.position.addScaledVector(this.direction, distance);
+    this.position.y = Math.max(PLAYER_START.y, this.position.y - this.descent * distance);
   }
 
   /**
@@ -95,7 +104,11 @@ export class Projectile {
       weapon.projectileShape === 'ball' ? PROJECTILE_HALO_SCALE : 1.1,
     );
     this.position.copy(origin);
-    this.direction.subVectors(target, origin).setY(0).normalize().applyAxisAngle(UP, angle);
+    this.direction.subVectors(target, origin).setY(0);
+    const distance = this.direction.length();
+    // A shot from the air must be down at the target, or it would seem to miss it.
+    this.descent = distance > 0 ? Math.max(0, origin.y - PLAYER_START.y) / distance : 0;
+    this.direction.normalize().applyAxisAngle(UP, angle);
     this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
     this.alive = true;
   }

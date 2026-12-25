@@ -34,6 +34,7 @@ export type SoundId =
   | 'ui_click'
   | 'ui_purchase'
   | 'pickup'
+  | 'dash'
   | 'gameover';
 
 // The constant sounds of combat are quiet, so that rare, important ones stand out.
@@ -50,6 +51,7 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   ui_click: { file: 'sounds/ui_click.wav', volume: 0.5, minInterval: 0.05 },
   ui_purchase: { file: 'sounds/ui_purchase.wav', volume: 0.6, minInterval: 0.05 },
   pickup: { file: 'sounds/pickup.wav', volume: 0.3, minInterval: 0.05 },
+  dash: { file: 'sounds/dash.wav', volume: 0.45, minInterval: 0.1 },
   // Starts once the player's death has been heard.
   gameover: { file: 'sounds/gameover.wav', volume: 0.7, minInterval: 0, delay: 0.45 },
 };

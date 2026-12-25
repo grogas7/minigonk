@@ -38,6 +38,9 @@ export type EnemyContact = {
   readonly color: number;
 };
 
+/** The live position of the dashing player; copy it to keep it. */
+export type PlayerDash = Readonly<Pick<Player, 'position'>>;
+
 export type GameEvents = {
   'boss:spawned': Enemy;
   'camera:shake': CameraShake;
@@ -46,6 +49,9 @@ export type GameEvents = {
   'enemy:died': Enemy;
   'pickup:collected': PickupCollected;
   'player:damaged': PlayerHealth;
+  'player:dashed': PlayerDash;
+  /** Repeated during a dash, for the trail. */
+  'player:dashtrail': PlayerDash;
   'player:died': PlayerHealth;
   'player:xpgained': PlayerProgress;
   'player:levelup': PlayerProgress;

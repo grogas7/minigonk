@@ -1,7 +1,7 @@
 AUDIO
 
-All audio is CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), downloaded from
-OpenGameArt. Sound effects were trimmed, leveled and converted to mono WAV; the music was
+Except for the sounds made for this project, all audio is CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/), downloaded from OpenGameArt. Sound effects were trimmed, leveled and converted to mono WAV; the music was
 converted to Ogg Vorbis.
 
 Sci-Fi Sounds, Kenney (https://opengameart.org/content/sci-fi-sounds)
@@ -28,6 +28,9 @@ Interface Sounds, Kenney (https://opengameart.org/content/interface-sounds)
 
 Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-epic-orchestra-loop)
   background    determined_pursuit_loop
+
+Made for this project from synthesized noise, without any third-party material
+  dash
 
 
 3D MODELS

@@ -20,6 +20,8 @@ export type ModelDefinition = {
   /** Names of the animation clips; models without them stand still. */
   readonly idleClip?: string;
   readonly walkClip?: string;
+  /** Played in the air. Defaults to the walk clip. */
+  readonly airClip?: string;
   /** Playback speed of the walk clip. Defaults to 1. */
   readonly walkClipSpeed?: number;
   /**
@@ -84,6 +86,7 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     idleClip: IDLE,
     // The model has no walk clip.
     walkClip: 'CharacterArmature|Run_Gun',
+    airClip: 'CharacterArmature|Jump_Idle',
     // The file carries a whole arsenal in the right hand.
     hiddenNodes: [
       'AK',

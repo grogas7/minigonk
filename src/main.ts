@@ -26,6 +26,7 @@ import { SpawnSystem } from './game/systems/SpawnSystem';
 import { StatsSystem } from './game/systems/StatsSystem';
 import { WeaponSystem } from './game/systems/WeaponSystem';
 import { CharacterSelect } from './game/ui/CharacterSelect';
+import { ControlsHint } from './game/ui/ControlsHint';
 import { DamageNumbers } from './game/ui/DamageNumbers';
 import { FpsCounter } from './game/ui/FpsCounter';
 import { GameOverScreen } from './game/ui/GameOverScreen';
@@ -91,6 +92,7 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
   });
   events.on('player:levelup', () => audio.play('levelup'));
   events.on('boss:spawned', () => audio.play('boss_spawn'));
+  events.on('player:dashed', () => audio.play('dash'));
   events.on('pickup:collected', () => audio.play('pickup'));
 };
 
@@ -136,6 +138,7 @@ const startRun = (character: CharacterDefinition): void => {
   const orbitCamera = new OrbitCamera(game.scene, player.mesh, {
     input,
     settings: cameraSettings,
+    motion: player,
   });
   game.setCamera(orbitCamera.camera);
   events.on('camera:shake', ({ intensity, duration }) => orbitCamera.shake(intensity, duration));
@@ -167,6 +170,7 @@ const startRun = (character: CharacterDefinition): void => {
     () => pointerLock.lock(),
   );
   const fpsCounter = new FpsCounter();
+  const controlsHint = new ControlsHint();
 
   const pauseScreen = new PauseScreen(() => {
     uiEvents.emit('ui:click', undefined);
@@ -203,6 +207,7 @@ const startRun = (character: CharacterDefinition): void => {
       hud,
       upgradeScreen,
       fpsCounter,
+      controlsHint,
       gameOverScreen,
     ]) {
       disposable.dispose();
@@ -230,12 +235,13 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(new CollisionSystem(spawnSystem, player, events));
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events));
-  game.addUpdater(new MovementSystem(player, input, orbitCamera));
+  game.addUpdater(new MovementSystem(player, input, orbitCamera, events));
   game.addUpdater(new BoundarySystem(player, spawnSystem.enemies, arena.obstacles));
   game.addUpdater(orbitCamera);
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
   game.addUpdater(fpsCounter);
+  game.addUpdater(controlsHint);
 
   game.start();
   // Still part of the click that chose the character, which browsers require.

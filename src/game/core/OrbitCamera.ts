@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import {
+  DASH_FIELD_OF_VIEW,
   DEFAULT_DISTANCE,
   DEFAULT_PITCH,
+  FIELD_OF_VIEW,
+  FIELD_OF_VIEW_SHARPNESS,
+  JUMP_LOOK_UP,
   MAX_DISTANCE,
   MAX_PITCH,
   MIN_DISTANCE,
@@ -12,7 +16,6 @@ import {
 import type { CameraSettings } from './CameraSettings';
 import type { Input } from './Input';
 
-const FIELD_OF_VIEW = 60;
 const NEAR = 0.1;
 const FAR = 200;
 /** Smoothing of the followed position and the zoom; higher is faster. */
@@ -20,11 +23,20 @@ const FOLLOW_SHARPNESS = 8;
 /** Much higher, because a view that visibly trails the mouse feels sluggish. */
 const ROTATION_SHARPNESS = 30;
 const MAX_DT = 0.1;
+/** Differences in degrees too small to see, at which the field of view stops changing. */
+const FIELD_OF_VIEW_TOLERANCE = 0.01;
+
+/** What the view reacts to besides the target's position. */
+export type TargetMotion = {
+  readonly isDashing: boolean;
+  readonly height: number; // Units above the ground.
+};
 
 export type OrbitCameraOptions = {
   readonly input: Pick<Input, 'consumeWheel' | 'consumeLook'>;
   /** Read every frame, so that changes made during a run apply at once. */
   readonly settings: Pick<CameraSettings, 'sensitivity'>;
+  readonly motion: TargetMotion;
 };
 
 /** Third-person camera: the mouse turns it around the target, the wheel zooms. */
@@ -37,6 +49,9 @@ export class OrbitCamera {
    * smoothing the camera position instead would cut across the orbit on fast turns.
    */
   private readonly center = new THREE.Vector3();
+  private readonly aim = new THREE.Vector3();
+  /** How far above the target the camera aims. */
+  private lookUp = 0;
   private currentYaw = 0;
   private currentPitch = DEFAULT_PITCH;
   private currentDistance = DEFAULT_DISTANCE;
@@ -90,6 +105,8 @@ export class OrbitCamera {
     this.currentDistance += (this.desiredDistance - this.currentDistance) * follow;
     this.currentYaw += (this.desiredYaw - this.currentYaw) * turn;
     this.currentPitch += (this.desiredPitch - this.currentPitch) * turn;
+    this.lookUp += (this.options.motion.height * JUMP_LOOK_UP - this.lookUp) * follow;
+    this.updateFieldOfView(step);
     this.place();
 
     // Added after aiming, so that shaking moves the view without turning it.
@@ -121,6 +138,20 @@ export class OrbitCamera {
     );
   }
 
+  private updateFieldOfView(dt: number): void {
+    const { camera } = this;
+    const desired = this.options.motion.isDashing ? DASH_FIELD_OF_VIEW : FIELD_OF_VIEW;
+    const difference = desired - camera.fov;
+    if (difference === 0) {
+      return;
+    }
+    camera.fov =
+      Math.abs(difference) < FIELD_OF_VIEW_TOLERANCE
+        ? desired
+        : camera.fov + difference * (1 - Math.exp(-FIELD_OF_VIEW_SHARPNESS * dt));
+    camera.updateProjectionMatrix();
+  }
+
   private place(): void {
     const horizontal = Math.cos(this.currentPitch) * this.currentDistance;
     this.camera.position.set(
@@ -128,7 +159,9 @@ export class OrbitCamera {
       this.center.y + Math.sin(this.currentPitch) * this.currentDistance,
       this.center.z + Math.cos(this.currentYaw) * horizontal,
     );
-    this.camera.lookAt(this.target.position);
+    this.aim.copy(this.target.position);
+    this.aim.y += this.lookUp;
+    this.camera.lookAt(this.aim);
   }
 
   private currentShake(): number {

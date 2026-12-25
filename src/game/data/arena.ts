@@ -2,6 +2,8 @@ import type { ModelId } from './models';
 
 /** Length of each side of the walkable square, between the inner faces of the walls. */
 export const ARENA_SIZE = 60; // Units.
+/** Where everyone stands; the arena is flat. */
+export const GROUND_HEIGHT = 0; // Units.
 export const WALL_THICKNESS = 1; // Units.
 export const WALL_HEIGHT = 3; // Units.
 export const WALL_COLOR = 0x3a3f4a;

@@ -41,6 +41,10 @@ export const ENEMY_CONTACT_BURST: ParticleBurst = {
   size: 0.25,
   speed: 5,
 };
+/** Emitted again and again during a dash, which leaves a trail. */
+export const DASH_TRAIL_BURST: ParticleBurst = { minCount: 2, maxCount: 3, size: 0.22, speed: 1.2 };
+export const DASH_TRAIL_INTERVAL = 0.03; // Seconds.
+export const DASH_TRAIL_COLOR = 0xcfe8ff;
 export const PROJECTILE_HIT_BURST: ParticleBurst = {
   minCount: 3,
   maxCount: 4,

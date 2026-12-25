@@ -47,7 +47,7 @@ export class ProjectileSystem {
         continue;
       }
       const step = projectile.speed * clampedDt;
-      projectile.position.addScaledVector(projectile.direction, step);
+      projectile.advance(step);
       projectile.remainingRange -= step;
 
       this.applyHits(projectile, step);

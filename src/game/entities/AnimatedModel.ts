@@ -3,7 +3,7 @@ import type { AssetLoader } from '../core/AssetLoader';
 import { ANIMATION_FADE, MODELS } from '../data/models';
 import type { ModelId } from '../data/models';
 
-export type ModelState = 'idle' | 'walk';
+export type ModelState = 'idle' | 'walk' | 'air';
 
 /** One entity's copy of a loaded model, with its own materials and animation. */
 export class AnimatedModel {
@@ -24,13 +24,14 @@ export class AnimatedModel {
     this.materials = cloneMaterials(object);
     this.mixer = new THREE.AnimationMixer(object);
 
-    const { idleClip, walkClip, walkClipSpeed = 1 } = MODELS[modelId];
+    const { idleClip, walkClip, airClip, walkClipSpeed = 1 } = MODELS[modelId];
     const createAction = (name: string | undefined): THREE.AnimationAction | null => {
       const clip = clips.find((candidate) => candidate.name === name);
       return clip ? this.mixer.clipAction(clip) : null;
     };
-    this.actions = { idle: createAction(idleClip), walk: createAction(walkClip) };
-    this.actions.walk?.setEffectiveTimeScale(walkClipSpeed);
+    const walk = createAction(walkClip);
+    walk?.setEffectiveTimeScale(walkClipSpeed);
+    this.actions = { idle: createAction(idleClip), walk, air: createAction(airClip) ?? walk };
   }
 
   /** Returns null if the model is not loaded; the caller then shows a primitive shape. */

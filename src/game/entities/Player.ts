@@ -5,8 +5,15 @@ import type { PlayerStats } from '../core/PlayerStats';
 import { LEVEL_UP_SHAKE, PLAYER_HIT_SHAKE } from '../data/effects';
 import { PLAYER_TINT_MATERIAL, PLAYER_WEAPON_MOUNT } from '../data/models';
 import {
+  DASH_LEAN,
+  HOVER_BOB_HEIGHT,
+  HOVER_BOB_SPEED,
+  HOVER_RING_COLOR,
+  HOVER_RING_RADIUS,
+  HOVER_RING_THICKNESS,
   PLAYER_HIT_COLOR,
   PLAYER_HIT_FLASH_DURATION,
+  PLAYER_POSE_SHARPNESS,
   PLAYER_SIZE,
   PLAYER_START,
   PLAYER_TURN_SHARPNESS,
@@ -15,6 +22,7 @@ import type { UpgradeDefinition } from '../data/upgrades';
 import { weaponById } from '../data/weapons';
 import { xpForLevel } from '../data/xpCurve';
 import { AnimatedModel } from './AnimatedModel';
+import type { ModelState } from './AnimatedModel';
 import type { GameEvents } from './GameEvents';
 import { HitFlash } from './HitFlash';
 
@@ -26,14 +34,26 @@ export class Player {
   level = 1;
   xp = 0;
   xpToNext = xpForLevel(1);
+  // Written by MovementSystem.
+  velocityY = 0;
+  isGrounded = true;
+  isHovering = false;
+  isDashing = false;
 
+  /** The visible body, which leans and bobs without moving the hit area. */
+  private readonly body = new THREE.Group();
   private readonly model: AnimatedModel | null;
   /** Only used without a model. */
   private readonly fallback: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly flash: HitFlash;
   private readonly events: EventBus<GameEvents>;
   /** Where the player turns to, as a rotation around Y. */
-  private heading = 0;
+  private currentHeading = 0;
+  private isMoving = false;
+  /** Seconds since the hover began. */
+  private hoverTime = 0;
+  /** Shown under the feet while hovering. */
+  private readonly hoverRing = createHoverRing();
 
   constructor(
     events: EventBus<GameEvents>,
@@ -55,14 +75,15 @@ export class Player {
       object.position.y = -PLAYER_SIZE / 2;
       attachWeapon(object, assets);
       this.model.play('idle');
-      this.mesh.add(object);
+      this.body.add(object);
     } else {
       this.fallback = new THREE.Mesh(
         new THREE.BoxGeometry(PLAYER_SIZE, PLAYER_SIZE, PLAYER_SIZE),
         new THREE.MeshStandardMaterial({ color }),
       );
-      this.mesh.add(this.fallback);
+      this.body.add(this.fallback);
     }
+    this.mesh.add(this.body, this.hoverRing);
     this.flash = new HitFlash(
       this.model?.materials ?? (this.fallback ? [this.fallback.material] : []),
       PLAYER_HIT_COLOR,
@@ -73,6 +94,16 @@ export class Player {
 
   get position(): THREE.Vector3 {
     return this.mesh.position;
+  }
+
+  /** Where the player faces or turns to, as a rotation around Y; at 0 it is +Z. */
+  get heading(): number {
+    return this.currentHeading;
+  }
+
+  /** Units above the ground. */
+  get height(): number {
+    return this.position.y - PLAYER_START.y;
   }
 
   get hp(): number {
@@ -125,28 +156,31 @@ export class Player {
     this.events.emit('player:upgraded', this);
   }
 
-  /** Moves along the ground plane, showing it with the pose and the direction. */
+  /** Moves horizontally and turns into that direction. */
   move(dx: number, dz: number): void {
-    if (dx === 0 && dz === 0) {
-      this.model?.play('idle');
+    this.isMoving = dx !== 0 || dz !== 0;
+    if (!this.isMoving) {
       return;
     }
     this.position.x += dx;
     this.position.z += dz;
-    this.heading = Math.atan2(dx, dz);
-    this.model?.play('walk');
+    this.currentHeading = Math.atan2(dx, dz);
   }
 
   dispose(): void {
     this.model?.dispose();
     this.fallback?.geometry.dispose();
     this.fallback?.material.dispose();
+    this.hoverRing.geometry.dispose();
+    this.hoverRing.material.dispose();
   }
 
-  /** Advances the hit flash, the animation and the turn toward the heading. */
+  /** Advances the hit flash, the pose and the turn toward the heading. */
   update(dt: number): void {
     this.flash.update(dt);
+    this.model?.play(this.pose());
     this.model?.update(dt);
+    this.updateBody(dt);
 
     const { rotation } = this.mesh;
     const difference = this.heading - rotation.y;
@@ -154,6 +188,40 @@ export class Player {
     const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
     rotation.y += turn * (1 - Math.exp(-PLAYER_TURN_SHARPNESS * dt));
   }
+
+  private pose(): ModelState {
+    if (this.isHovering) {
+      return 'idle';
+    }
+    if (!this.isGrounded) {
+      return 'air';
+    }
+    return this.isMoving ? 'walk' : 'idle';
+  }
+
+  private updateBody(dt: number): void {
+    this.hoverTime = this.isHovering ? this.hoverTime + dt : 0;
+    this.hoverRing.visible = this.isHovering;
+
+    const { position, rotation } = this.body;
+    const blend = 1 - Math.exp(-PLAYER_POSE_SHARPNESS * dt);
+    const lean = this.isDashing ? DASH_LEAN : 0;
+    // The sine starts at 0, which is also where the body rests without a hover.
+    const bob = Math.sin(this.hoverTime * HOVER_BOB_SPEED) * HOVER_BOB_HEIGHT;
+    rotation.x += (lean - rotation.x) * blend;
+    position.y += (bob - position.y) * blend;
+  }
+}
+
+function createHoverRing(): THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial> {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(HOVER_RING_RADIUS, HOVER_RING_THICKNESS, 8, 32),
+    new THREE.MeshBasicMaterial({ color: HOVER_RING_COLOR }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -PLAYER_SIZE / 2;
+  ring.visible = false;
+  return ring;
 }
 
 /** Puts the weapon into the hand. `object` must not be scaled or placed in the scene yet. */

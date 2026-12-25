@@ -48,16 +48,16 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 | System | Responsibility | Status |
 | --- | --- | --- |
-| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (XZ movement only, relative to the camera's yaw) |
+| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; the ground is flat at `GROUND_HEIGHT`) |
 | `EnemyAISystem` | Enemy steering toward the player and separation | Landed (steering only, no separation) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; enemies walk around props, projectiles ignore them) |
+| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; ignores height, so nobody can jump over a prop or wall; enemies walk around props, projectiles ignore them) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
-| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
+| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (player contact only; ignores height, so enemies also hit a jumping player; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
-| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact and projectile hits | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact and projectile hits, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
@@ -125,16 +125,26 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | Key | Action |
 | --- | --- |
 | WASD / arrow keys | Move relative to the camera; W is away from it |
+| Space | Jump |
+| Space in the air | Hover, once per jump |
+| Shift | Dash while held, in the direction of movement or else where the player faces |
 | Mouse | Turn the camera around the player |
 | Mouse wheel | Zoom the camera |
 | Esc | Release the mouse and pause; a click continues |
 | M | Toggle mute, also in the menus |
 
-- `core/Input` owns the mouse listeners of a run; `core/OrbitCamera` polls it.
+- `core/Input` owns the keyboard and mouse listeners of a run; `MovementSystem` and
+  `core/OrbitCamera` poll it. Jump and dash presses only count while the pointer is locked.
+- Jump, dash and hover values are in `data/player.ts`. `MovementSystem` sets `velocityY`,
+  `isGrounded`, `isDashing` and `isHovering` on `Player`, which picks the pose from them. A hover
+  first stops the rise or fall, and the dash cooldown starts when the dash ends.
+- `ui/ControlsHint` lists the controls in the first run only, remembered in `localStorage` under
+  `megabonk.controlsHint`.
 - `core/PointerLock` holds the mouse during a run. Every screen that opens during a run must
   `unlock()` it and `lock()` it again when closing. If the browser ends or refuses the lock,
   the game pauses behind `ui/PauseScreen`, whose click locks again.
-- Pitch and distance limits and speeds are in `data/camera.ts`.
+- Pitch and distance limits, speeds, the wider view during a dash and the look up during a jump
+  are in `data/camera.ts`.
 - The mouse sensitivity is set in `ui/SettingsPanel`, saved in `localStorage` under
   `megabonk.camera` and applied at once.
 
