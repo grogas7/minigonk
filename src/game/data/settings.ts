@@ -24,6 +24,7 @@ export type SoundDefinition = {
 export type SoundId =
   | 'shoot'
   | 'hit'
+  | 'crit'
   | 'enemy_death'
   | 'player_hit'
   | 'player_death'
@@ -51,6 +52,8 @@ export type SoundId =
 export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   shoot: { file: 'sounds/shoot.wav', volume: 0.25, minInterval: 0.05 },
   hit: { file: 'sounds/hit.wav', volume: 0.25, minInterval: 0.06 },
+  // Rings on top of the hit that it belongs to.
+  crit: { file: 'sounds/crit.wav', volume: 0.4, minInterval: 0.06 },
   enemy_death: { file: 'sounds/enemy_death.wav', volume: 0.35, minInterval: 0.06 },
   player_hit: { file: 'sounds/player_hit.wav', volume: 0.7, minInterval: 0.1 },
   player_death: { file: 'sounds/player_death.wav', volume: 0.8, minInterval: 0 },

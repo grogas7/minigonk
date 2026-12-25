@@ -103,13 +103,14 @@ export class OrbitCamera {
     this.shakeTimeLeft = duration;
   }
 
-  update(dt: number): void {
+  update(dt: number, realDt: number): void {
     this.readInput();
 
     const step = Math.min(dt, MAX_DT);
     // Exponential smoothing behaves the same at every frame rate.
     const follow = 1 - Math.exp(-FOLLOW_SHARPNESS * step);
-    const turn = 1 - Math.exp(-ROTATION_SHARPNESS * step);
+    // In real time, or the view would trail the mouse in slow motion.
+    const turn = 1 - Math.exp(-ROTATION_SHARPNESS * Math.min(realDt, MAX_DT));
     this.center.lerp(this.target.position, follow);
     this.currentDistance += (this.desiredDistance - this.currentDistance) * follow;
     this.currentYaw += (this.desiredYaw - this.currentYaw) * turn;

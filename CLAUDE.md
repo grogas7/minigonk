@@ -33,7 +33,7 @@ Responsibilities of the `src/game/` folders:
 
 | Folder | Responsibility | Must not |
 | --- | --- | --- |
-| `core/` | Game loop, renderer, post-processing, camera, input, pointer lock, asset loading, audio, the shape of the terrain, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
+| `core/` | Game loop, slow motion, renderer, post-processing, camera, input, pointer lock, asset loading, audio, the shape of the terrain, game state, player stats, saved meta progress and camera settings | Contain gameplay rules |
 | `entities/` | State and meshes of game objects: arena, player, enemies, projectiles, pickups, chests | Contain logic spanning several entities |
 | `systems/` | Per-frame gameplay logic operating on entities | Touch the DOM |
 | `ui/` | DOM overlay: HUD, menus, meta shop, settings panel, pause screen, character select, level-up screen | Change gameplay state directly |
@@ -65,7 +65,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`; owns them and counts the items) |
 | `SkillSystem` | The active skill: rewards, key press, cooldown, timed effects | Landed (one skill at a time; runs before `EnemyAISystem`, whose `speedMultiplier` it sets; implements the `SkillContext` of `data/skills.ts`) |
-| `StatsSystem` | Run statistics: survival time, kills, level, coins; banks the coins on every kill | Landed |
+| `StatsSystem` | Run statistics: survival time, kills, kill streak, level, coins; banks the coins on every kill | Landed (values of the streak in `data/streaks.ts`; emits `streak:reached`) |
 | `ProgressionSystem` | XP, levels, upgrade choices | Planned (XP and levels live in `Player.gainXp`, upgrade choices in `ui/UpgradeScreen` for now) |
 
 ## Enemies
@@ -105,6 +105,20 @@ One file per system in `src/game/systems/`. Update the status as they land.
   `SkillSystem` for a new kind of effect.
 - `Hud.update()` advances the messages (`ui/Toasts`) and the cooldown (`ui/SkillIndicator`) with the
   time of the game, so that nothing runs out behind the level-up screen.
+
+## Hit-stop and kill streaks
+
+- `Game.slowmo(factor, duration)` slows the game down for a moment of real time. `core/TimeController`
+  keeps the strongest slow motion and queues nothing. `connectHitStops()` in `main.ts` maps the events
+  to the values in `data/effects.ts`.
+- Hits on a boss have a `cooldown`, or fast weapons would keep the game slow: aim for an average of at
+  least 85% speed with a Plasma Beam. All hit-stops with a cooldown share it; the others ignore it.
+- Its time stands still during a pause, so the slow motion of an evolution follows its screen.
+- Updaters get the slowed `dt` and do not notice. The second argument, `realDt`, is for what must not
+  slow down: the FPS counter and the turning of the camera.
+- `ui/ComboPopup` announces the `STREAK_MILESTONES`. `streakPitch()` raises the sound of every kill.
+- One pulse or number animation restarts another by switching between two identical `@keyframes`.
+  Switch at most once per frame, or the animation does not restart.
 
 ## Graphics
 
@@ -238,6 +252,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - `core/AudioManager.ts` plays everything through the Web Audio API. Systems, entities and UI
   screens never call `play`: they emit events, and `main.ts` maps those to sounds. The one
   exception is `ui/SettingsPanel`, which sets the volumes directly.
+- `play(id, pitch, volume)`: both factors are optional.
 - Run events live in `entities/GameEvents.ts` (one bus per run), menu events (`ui:click`,
   `ui:purchase`, `ui:mutechanged`) in `ui/UiEvents.ts` (one bus for the page).
 - Files, per-sound volume, throttling and default volumes are in `data/settings.ts`. To add a
@@ -292,8 +307,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 - Units: 1 world unit = 1 meter, +Y is up, time is in seconds, angles in radians.
 - Systems expose `update(dt: number): void`. Scale all movement by `dt`. `Game` passes
-  the real frame time, so clamp `dt` in each system to avoid a huge step after a
-  background tab.
+  the whole frame time, only scaled by the slow motion, so clamp `dt` in each system to avoid
+  a huge step after a background tab.
 - `Game.pause(reason)` counts reasons: `'user'` (level-up, game over; the default),
   `'tab'` (hidden tab) and `'pointer'` (pointer lock lost). `resume(reason)` withdraws only its own.
 - Avoid allocations in per-frame code; reuse vectors and temporary objects.

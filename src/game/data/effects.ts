@@ -4,6 +4,14 @@ export type CameraShake = {
   readonly duration: number; // Seconds.
 };
 
+/** A moment of slow motion that gives a hit more weight. */
+export type HitStop = {
+  readonly factor: number; // On the speed of the game.
+  readonly duration: number; // Seconds of real time.
+  /** Seconds of real time from its start until the next one with a cooldown. Defaults to 0. */
+  readonly cooldown?: number;
+};
+
 export type ParticleBurst = {
   readonly minCount: number;
   readonly maxCount: number;
@@ -21,6 +29,16 @@ export const LEVEL_UP_SHAKE: CameraShake = { intensity: 0.15, duration: 0.1 };
 export const BOSS_DEATH_SHAKE: CameraShake = { intensity: 0.4, duration: 0.3 };
 
 export const EVOLUTION_SHAKE: CameraShake = { intensity: 0.6, duration: 0.6 };
+
+export const CRIT_HIT_STOP: HitStop = { factor: 0.5, duration: 0.03 };
+/**
+ * The cooldown keeps a boss fight above 85% of the normal speed with a freshly evolved Plasma
+ * Beam and 10% critical hits. 0.15 seconds would only reach 77%.
+ */
+export const BOSS_HIT_STOP: HitStop = { factor: 0.3, duration: 0.05, cooldown: 0.3 };
+export const BOSS_DEATH_HIT_STOP: HitStop = { factor: 0.2, duration: 0.15 };
+/** Seen after the evolution screen, which pauses the game at once. */
+export const EVOLUTION_HIT_STOP: HitStop = { factor: 0.3, duration: 0.2 };
 
 export const EVOLUTION_FLASH_COLOR = 0xffcc33;
 export const EVOLUTION_FLASH_DURATION = 0.6; // Seconds.

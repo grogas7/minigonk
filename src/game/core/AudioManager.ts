@@ -79,8 +79,11 @@ export class AudioManager {
     this.ready = true;
   }
 
-  /** `volume` scales the sound's own volume. Drops sounds repeated too fast. */
-  play(soundId: SoundId, volume = 1): void {
+  /**
+   * `pitch` is a factor on the speed, so higher sounds are shorter too. `volume` scales the
+   * sound's own volume. Drops sounds repeated too fast.
+   */
+  play(soundId: SoundId, pitch = 1, volume = 1): void {
     const { graph } = this;
     const sound = this.sounds.get(soundId);
     if (!graph || !sound || this.currentSettings.muted) {
@@ -104,6 +107,7 @@ export class AudioManager {
     gain.connect(sfx);
     const source = context.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = pitch;
     source.connect(gain);
     source.onended = () => {
       sound.voices--;

@@ -30,6 +30,7 @@ Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-
   background    determined_pursuit_loop
 
 Made for this project from synthesized noise and tones, without any third-party material
+  crit
   dash
   evolve
   elite_spawn

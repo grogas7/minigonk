@@ -1,6 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { MetaProgress } from '../core/MetaProgress';
 import type { PlayerStats } from '../core/PlayerStats';
+import { STREAK_MILESTONES, STREAK_TIMEOUT } from '../data/streaks';
 import type { GameEvents, GameStats } from '../entities/GameEvents';
 
 // Matches the clamp in the other systems, so time in a background tab is not counted.
@@ -13,12 +14,15 @@ export class StatsSystem implements GameStats {
   level = 1;
   /** Coins earned in this run, including the player's bonus. */
   coins = 0;
+  /** Kills in a row, each within `STREAK_TIMEOUT` of the one before. */
+  streak = 0;
 
   private readonly events: EventBus<GameEvents>;
   private readonly playerStats: Readonly<PlayerStats>;
   private readonly meta: MetaProgress;
   /** An integer, so that it stays exact. */
   private coinHundredths = 0;
+  private streakTimeLeft = 0;
 
   constructor(
     events: EventBus<GameEvents>,
@@ -32,6 +36,7 @@ export class StatsSystem implements GameStats {
       this.kills++;
       this.earnCoins(definition.coins);
       events.emit('stats:changed', this);
+      this.extendStreak();
     });
     events.on('player:levelup', ({ level }) => {
       this.level = level;
@@ -40,11 +45,25 @@ export class StatsSystem implements GameStats {
   }
 
   update(dt: number): void {
+    const step = Math.min(dt, MAX_DT);
+    this.streakTimeLeft = Math.max(0, this.streakTimeLeft - step);
+    if (this.streakTimeLeft === 0) {
+      this.streak = 0;
+    }
+
     const previousSecond = Math.floor(this.survivalTime);
-    this.survivalTime += Math.min(dt, MAX_DT);
+    this.survivalTime += step;
     // Listeners show whole seconds, so they need no update every frame.
     if (Math.floor(this.survivalTime) !== previousSecond) {
       this.events.emit('stats:changed', this);
+    }
+  }
+
+  private extendStreak(): void {
+    this.streak++;
+    this.streakTimeLeft = STREAK_TIMEOUT;
+    if (STREAK_MILESTONES.includes(this.streak)) {
+      this.events.emit('streak:reached', { streak: this.streak });
     }
   }
 

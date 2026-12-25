@@ -10,7 +10,15 @@ import { PlayerStats } from './game/core/PlayerStats';
 import { PointerLock } from './game/core/PointerLock';
 import { CHARACTERS } from './game/data/characters';
 import type { CharacterDefinition } from './game/data/characters';
+import {
+  BOSS_DEATH_HIT_STOP,
+  BOSS_HIT_STOP,
+  CRIT_HIT_STOP,
+  EVOLUTION_HIT_STOP,
+} from './game/data/effects';
+import type { HitStop } from './game/data/effects';
 import { META_UPGRADES, metaUpgradeCost } from './game/data/metaUpgrades';
+import { streakPitch } from './game/data/streaks';
 import { Arena } from './game/entities/Arena';
 import type { GameEvents } from './game/entities/GameEvents';
 import { Player } from './game/entities/Player';
@@ -81,15 +89,28 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-const connectRunSounds = (events: EventBus<GameEvents>): void => {
+/** `stats` must have been created first, so that its streak already includes the latest kill. */
+const connectRunSounds = (
+  events: EventBus<GameEvents>,
+  stats: Readonly<Pick<StatsSystem, 'streak'>>,
+): void => {
   events.on('projectile:fired', () => audio.play('shoot'));
-  events.on('damage:dealt', ({ target, isBoss }) => {
+  events.on('damage:dealt', ({ target, isBoss, isCrit }) => {
     // The player's own hits are covered by `player:damaged`.
     if (target === 'enemy') {
       audio.play(isBoss ? 'boss_hit' : 'hit');
     }
+    if (isCrit) {
+      audio.play('crit');
+    }
   });
-  events.on('enemy:died', ({ isBoss }) => audio.play(isBoss ? 'boss_death' : 'enemy_death'));
+  events.on('enemy:died', ({ isBoss }) => {
+    if (isBoss) {
+      audio.play('boss_death');
+    } else {
+      audio.play('enemy_death', streakPitch(stats.streak));
+    }
+  });
   events.on('player:damaged', () => audio.play('player_hit'));
   events.on('player:died', () => {
     audio.stopMusic();
@@ -107,6 +128,26 @@ const connectRunSounds = (events: EventBus<GameEvents>): void => {
   events.on('chest:opened', () => audio.play('chest_open'));
   events.on('skill:acquired', () => audio.play('skill_gain'));
   events.on('skill:used', ({ skill }) => audio.play(skill.sound));
+};
+
+const connectHitStops = (events: EventBus<GameEvents>): void => {
+  const stop = ({ factor, duration, cooldown }: HitStop): void =>
+    game.slowmo(factor, duration, cooldown);
+  events.on('damage:dealt', ({ isBoss, isCrit }) => {
+    if (isBoss) {
+      stop(BOSS_HIT_STOP);
+    }
+    // On a boss too, whose own hit-stop may be cooling down.
+    if (isCrit) {
+      stop(CRIT_HIT_STOP);
+    }
+  });
+  events.on('enemy:died', ({ isBoss }) => {
+    if (isBoss) {
+      stop(BOSS_DEATH_HIT_STOP);
+    }
+  });
+  events.on('player:evolve', () => stop(EVOLUTION_HIT_STOP));
 };
 
 const openSettings = (): void => {
@@ -142,7 +183,6 @@ const startRun = (character: CharacterDefinition): void => {
   }
 
   const events = new EventBus<GameEvents>();
-  connectRunSounds(events);
   const input = new Input(canvas);
   const arena = new Arena(game.scene, assets);
   const player = new Player(events, stats, character.color, assets);
@@ -158,6 +198,8 @@ const startRun = (character: CharacterDefinition): void => {
   events.on('camera:shake', ({ intensity, duration }) => orbitCamera.shake(intensity, duration));
 
   const statsSystem = new StatsSystem(events, stats, meta);
+  connectRunSounds(events, statsSystem);
+  connectHitStops(events);
   const spawnSystem = new SpawnSystem(player, events);
   const enemyRenderSystem = new EnemyRenderSystem(
     game.scene,

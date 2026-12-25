@@ -19,15 +19,16 @@ export class FpsCounter {
     this.element.remove();
   }
 
-  update(dt: number): void {
-    if (dt <= 0) {
+  /** Measures the real frames, not the slow motion of the game. */
+  update(_dt: number, realDt: number): void {
+    if (realDt <= 0) {
       return;
     }
     // Smoothing frame time instead of FPS keeps very short frames from skewing it.
     this.smoothedDt =
-      this.smoothedDt === 0 ? dt : this.smoothedDt + (dt - this.smoothedDt) * SMOOTHING;
+      this.smoothedDt === 0 ? realDt : this.smoothedDt + (realDt - this.smoothedDt) * SMOOTHING;
 
-    this.elapsed += dt;
+    this.elapsed += realDt;
     if (this.elapsed >= REFRESH_INTERVAL) {
       this.elapsed = 0;
       this.element.textContent = `${Math.round(1 / this.smoothedDt)} FPS`;

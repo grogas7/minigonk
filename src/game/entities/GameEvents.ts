@@ -56,6 +56,11 @@ export type ItemCollected = {
   readonly count: number;
 };
 
+export type StreakReached = {
+  /** One of `STREAK_MILESTONES`. */
+  readonly streak: number;
+};
+
 /** The skill at hand, if any. */
 export type SkillStatus = {
   readonly skill: SkillDefinition | null;
@@ -105,4 +110,5 @@ export type GameEvents = {
   'skill:acquired': SkillDefinition;
   'skill:used': SkillUsed;
   'stats:changed': GameStats;
+  'streak:reached': StreakReached;
 };

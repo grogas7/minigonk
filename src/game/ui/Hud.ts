@@ -10,10 +10,15 @@ import type {
   PlayerWeapon,
   SkillStatus,
 } from '../entities/GameEvents';
+import { ComboPopup } from './ComboPopup';
 import { formatTime } from './formatTime';
 import { SkillIndicator } from './SkillIndicator';
 import { Toasts } from './Toasts';
 import { toCssColor } from './toCssColor';
+
+// Identical animations: switching between them restarts the pulse without forcing a reflow.
+const KILL_PULSES = ['kill-pulse-a', 'kill-pulse-b'] as const;
+const KILL_PULSE_KEYFRAMES = '{from{transform:scale(1.25)}to{transform:scale(1)}}';
 
 export class Hud {
   private readonly fill: HTMLDivElement;
@@ -23,6 +28,10 @@ export class Hud {
   private readonly weaponLabel: HTMLDivElement;
   private readonly timerLabel: HTMLDivElement;
   private readonly killsLabel: HTMLDivElement;
+  private killPulseIndex: 0 | 1 = 0;
+  private shownKills = 0;
+  /** The kills up to the latest pulse. */
+  private pulsedKills = 0;
   private readonly coinsLabel: HTMLDivElement;
   /** The items found during the run. */
   private readonly itemRow: HTMLDivElement;
@@ -30,6 +39,7 @@ export class Hud {
   private readonly itemCounts = new Map<string, HTMLSpanElement>();
   private readonly skillIndicator: SkillIndicator;
   private readonly toasts = new Toasts();
+  private readonly comboPopup = new ComboPopup();
   private readonly elements: readonly HTMLElement[];
 
   constructor(
@@ -83,7 +93,13 @@ export class Hud {
     this.killsLabel = document.createElement('div');
     this.killsLabel.style.cssText =
       'position:absolute;top:36px;right:8px;padding:4px 8px;color:#fff;' +
-      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;';
+      'background:rgba(0,0,0,0.5);font:12px monospace;pointer-events:none;' +
+      // Grows away from the edge of the screen.
+      'transform-origin:right center;animation:0.18s ease-out;';
+    const killPulseStyle = document.createElement('style');
+    killPulseStyle.textContent = KILL_PULSES.map(
+      (name) => `@keyframes ${name}${KILL_PULSE_KEYFRAMES}`,
+    ).join('');
 
     this.coinsLabel = document.createElement('div');
     this.coinsLabel.style.cssText =
@@ -108,6 +124,8 @@ export class Hud {
       this.itemRow,
       this.skillIndicator.element,
       this.toasts.element,
+      this.comboPopup.element,
+      killPulseStyle,
     ];
     document.body.append(...this.elements);
 
@@ -123,6 +141,7 @@ export class Hud {
     events.on('player:xpgained', this.showProgress);
     events.on('stats:changed', this.showStats);
     events.on('item:collected', this.showItem);
+    events.on('streak:reached', this.comboPopup.show);
     events.on('skill:acquired', this.skillIndicator.showSkill);
     events.on('skill:acquired', this.announceSkill);
   }
@@ -131,6 +150,8 @@ export class Hud {
   update(dt: number): void {
     this.skillIndicator.update();
     this.toasts.update(dt);
+    this.comboPopup.update(dt);
+    this.pulseKills();
   }
 
   dispose(): void {
@@ -157,8 +178,19 @@ export class Hud {
   private readonly showStats = ({ survivalTime, kills, coins }: GameStats): void => {
     this.timerLabel.textContent = formatTime(survivalTime);
     this.killsLabel.textContent = `Öldürülen: ${kills}`;
+    this.shownKills = kills;
     this.coinsLabel.textContent = `Altın: ${coins}`;
   };
+
+  /** Once per frame: two switches of the animation would cancel each other out. */
+  private pulseKills(): void {
+    if (this.shownKills === this.pulsedKills) {
+      return;
+    }
+    this.pulsedKills = this.shownKills;
+    this.killPulseIndex = this.killPulseIndex === 0 ? 1 : 0;
+    this.killsLabel.style.animationName = KILL_PULSES[this.killPulseIndex];
+  }
 
   private readonly showItem = ({ item, count }: ItemCollected): void => {
     const { id, name, description, rarity, icon } = item;

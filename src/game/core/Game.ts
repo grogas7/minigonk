@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { EXPOSURE } from '../data/graphics';
 import { PostProcessing } from './PostProcessing';
+import { TimeController } from './TimeController';
 
 const MAX_PIXEL_RATIO = 2;
 
-export type Updater = { update(dt: number): void };
+/**
+ * `dt` is the time that passes in the game, in seconds. `realDt` is the time since the last
+ * frame, which only differs in slow motion.
+ */
+export type Updater = { update(dt: number, realDt: number): void };
 
 /**
  * `user`: a screen waits for the player. `tab`: the browser tab is hidden.
@@ -19,6 +24,7 @@ export class Game {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly postProcessing: PostProcessing;
   private readonly updaters: Updater[] = [];
+  private readonly time = new TimeController();
   private camera: THREE.PerspectiveCamera | null = null;
   private frameId: number | null = null;
   private lastTime: number | null = null;
@@ -43,8 +49,8 @@ export class Game {
   }
 
   /**
-   * Updaters run every frame in registration order. They receive the real frame
-   * time in seconds, so each one clamps it if large steps are unsafe.
+   * Updaters run every frame in registration order. The time they receive is not
+   * limited, so each one clamps it if large steps are unsafe.
    */
   addUpdater(updater: Updater): void {
     this.updaters.push(updater);
@@ -76,6 +82,11 @@ export class Game {
     this.pauseReasons.delete(reason);
   }
 
+  /** Slows the game down for a moment of real time, see `TimeController`. */
+  slowmo(factor: number, duration: number, cooldown?: number): void {
+    this.time.slowmo(factor, duration, cooldown);
+  }
+
   stop(): void {
     if (this.frameId === null) {
       return;
@@ -91,6 +102,7 @@ export class Game {
     this.updaters.length = 0;
     this.scene.clear();
     this.camera = null;
+    this.time.reset();
     // Whether the tab is hidden does not depend on the run.
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('pointer');
@@ -109,9 +121,12 @@ export class Game {
     }
   };
 
-  private runUpdaters(dt: number): void {
+  private runUpdaters(realDt: number): void {
+    // Not advanced during a pause, so that a slow motion that starts together with a screen,
+    // such as the one of an evolution, is seen once the screen closes.
+    const dt = this.time.advance(realDt);
     for (const updater of this.updaters) {
-      updater.update(dt);
+      updater.update(dt, realDt);
       // An updater can pause the game; the rest of the frame must not run then.
       if (this.pauseReasons.size > 0) {
         return;

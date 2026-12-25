@@ -11,7 +11,7 @@ const ENEMY_DAMAGE_COLOR = '#fff';
 const CRIT_DAMAGE_COLOR = '#fc3';
 const PLAYER_DAMAGE_COLOR = '#f33';
 const FONT_SIZE = '20px';
-const CRIT_FONT_SIZE = '30px';
+const CRIT_FONT_SIZE = '40px';
 
 // Identical animations: switching between them restarts a reused element without
 // forcing a reflow.
@@ -20,6 +20,14 @@ const KEYFRAMES =
   '{from{transform:translate(-50%,-50%);opacity:1}' +
   '50%{opacity:1}' +
   'to{transform:translate(-50%,-50%) translateY(-48px);opacity:0}}';
+/** Critical hits pop up before they float away. */
+const CRIT_ANIMATIONS = ['crit-number-a', 'crit-number-b'] as const;
+const CRIT_KEYFRAMES =
+  '{from{transform:translate(-50%,-50%) scale(0.5);opacity:1}' +
+  '15%{transform:translate(-50%,-50%) scale(1.3)}' +
+  '35%{transform:translate(-50%,-50%) scale(1)}' +
+  '60%{opacity:1}' +
+  'to{transform:translate(-50%,-50%) translateY(-48px) scale(1);opacity:0}}';
 
 type DamageNumber = {
   /** Follows the hit's position on screen. */
@@ -49,7 +57,10 @@ export class DamageNumbers {
       'position:absolute;inset:0;overflow:hidden;contain:strict;pointer-events:none;';
 
     const style = document.createElement('style');
-    style.textContent = ANIMATIONS.map((name) => `@keyframes ${name}${KEYFRAMES}`).join('');
+    style.textContent = [
+      ...ANIMATIONS.map((name) => `@keyframes ${name}${KEYFRAMES}`),
+      ...CRIT_ANIMATIONS.map((name) => `@keyframes ${name}${CRIT_KEYFRAMES}`),
+    ].join('');
     this.element.append(style);
 
     this.numbers = Array.from({ length: MAX_DAMAGE_NUMBERS }, createDamageNumber);
@@ -97,7 +108,9 @@ export class DamageNumbers {
       target === 'player' ? PLAYER_DAMAGE_COLOR : isCrit ? CRIT_DAMAGE_COLOR : ENEMY_DAMAGE_COLOR;
     label.style.fontSize = isCrit ? CRIT_FONT_SIZE : FONT_SIZE;
     number.animationIndex = number.animationIndex === 0 ? 1 : 0;
-    label.style.animationName = ANIMATIONS[number.animationIndex];
+    label.style.animationName = (isCrit ? CRIT_ANIMATIONS : ANIMATIONS)[number.animationIndex];
+    // Not hidden behind the other numbers of a crowd.
+    anchor.style.zIndex = isCrit ? '1' : '0';
     anchor.style.display = 'block';
     number.visible = true;
     // Not left to `update`, which no longer runs after the hit that ends the run.
