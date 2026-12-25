@@ -96,6 +96,8 @@ export type GameEvents = {
   'enemy:contacted': EnemyContact;
   'enemy:died': Enemy;
   'enemy:fired': EnemyProjectile;
+  /** Used up by its hit on the player. Not a death: there is no kill and no XP. */
+  'enemy:spent': Enemy;
   /** On the player, on a hill or at the edge of the arena. */
   'enemy:projectilehit': EnemyProjectileHit;
   /** The item has already changed the stats. */

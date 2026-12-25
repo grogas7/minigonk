@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { EventBus } from '../core/EventBus';
 import { BOSS, eliteOf, REGULAR_ENEMIES } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import {
   ANIMATED_ENEMY_DISTANCE,
   ANIMATED_ENEMY_MARGIN,
   MAX_ANIMATED_ENEMIES,
+  MAX_DYING_ENEMIES,
 } from '../data/models';
 import type { ModelId } from '../data/models';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyBatch } from '../entities/EnemyBatch';
 import { EnemyView } from '../entities/EnemyView';
+import type { GameEvents } from '../entities/GameEvents';
 
 const MAX_DT = 1 / 30;
 /** Relative to the enemy's size. Generous, because limbs and tails reach beyond the hit area. */
@@ -18,7 +21,8 @@ const CULLING_RADIUS = 2;
 
 /**
  * Draws the enemies: those closest to the camera as animated models, all others as motionless
- * instances with one draw call per type. Enemies out of sight are not drawn at all.
+ * instances with one draw call per type. Enemies out of sight are not drawn at all. Those that die
+ * while they are animated fall first, although they are already gone for all other systems.
  */
 export class EnemyRenderSystem {
   private readonly scene: THREE.Scene;
@@ -32,6 +36,8 @@ export class EnemyRenderSystem {
   /** The enemies that are currently animated. */
   private readonly views = new Map<Enemy, EnemyView>();
   private readonly viewPools = new Map<ModelId, EnemyView[]>();
+  /** Of the enemies that are falling. */
+  private readonly dying: EnemyView[] = [];
 
   // Rebuilt every frame, and kept only to avoid allocations.
   private readonly visible: Enemy[] = [];
@@ -47,6 +53,7 @@ export class EnemyRenderSystem {
     camera: THREE.PerspectiveCamera,
     enemies: readonly Enemy[],
     assets: AssetLoader,
+    events: EventBus<GameEvents>,
   ) {
     this.scene = scene;
     this.camera = camera;
@@ -58,10 +65,13 @@ export class EnemyRenderSystem {
       this.batchOf(definition);
       this.batchOf(eliteOf(definition));
     }
+    events.on('enemy:died', this.letFall);
+    events.on('enemy:spent', this.letFall);
   }
 
   update(dt: number): void {
     const clampedDt = Math.min(dt, MAX_DT);
+    this.updateDying(clampedDt);
     this.findVisible();
     this.releaseViews();
 
@@ -83,11 +93,34 @@ export class EnemyRenderSystem {
   }
 
   dispose(): void {
-    for (const view of [...this.views.values(), ...[...this.viewPools.values()].flat()]) {
+    const pooled = [...this.viewPools.values()].flat();
+    for (const view of [...this.views.values(), ...this.dying, ...pooled]) {
       view.dispose();
     }
     for (const batch of this.allBatches) {
       batch.dispose();
+    }
+  }
+
+  /** Keeps the view of an enemy that is gone until it has fallen. Those without one just vanish. */
+  private readonly letFall = (enemy: Enemy): void => {
+    const view = this.views.get(enemy);
+    if (!view?.canDie || (this.dying.length >= MAX_DYING_ENEMIES && !enemy.isBoss)) {
+      return;
+    }
+    this.views.delete(enemy);
+    view.die(enemy);
+    this.dying.push(view);
+  };
+
+  private updateDying(dt: number): void {
+    // Backwards, because those that are done are removed during the loop.
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const view = this.dying[i];
+      if (view && !view.updateDeath(dt)) {
+        this.dying.splice(i, 1);
+        this.release(view);
+      }
     }
   }
 
@@ -142,7 +175,7 @@ export class EnemyRenderSystem {
     }
   }
 
-  /** Takes the views from enemies that died, moved away or left the picture. */
+  /** Takes the views from enemies that vanished, moved away or left the picture. */
   private releaseViews(): void {
     for (const [enemy, view] of this.views) {
       // A pooled enemy can return as another type before its old view was released.
@@ -150,9 +183,13 @@ export class EnemyRenderSystem {
         continue;
       }
       this.views.delete(enemy);
-      this.scene.remove(view.object);
-      this.poolOf(view.modelId).push(view);
+      this.release(view);
     }
+  }
+
+  private release(view: EnemyView): void {
+    this.scene.remove(view.object);
+    this.poolOf(view.modelId).push(view);
   }
 
   private viewOf(enemy: Enemy): EnemyView | null {
@@ -163,7 +200,7 @@ export class EnemyRenderSystem {
     const { model } = enemy.definition;
     const view = this.poolOf(model).pop() ?? EnemyView.create(this.assets, model);
     if (view) {
-      view.reset();
+      view.reset(enemy);
       this.views.set(enemy, view);
       this.scene.add(view.object);
     }

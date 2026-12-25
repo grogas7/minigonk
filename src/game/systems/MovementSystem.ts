@@ -56,6 +56,12 @@ export class MovementSystem {
   update(dt: number): void {
     // A background tab can report a huge dt; never move that far in one step.
     const step = Math.min(dt, MAX_DT);
+    if (this.player.isDead) {
+      // Only falls to the ground.
+      this.player.isDashing = false;
+      this.moveVertically(step, 0);
+      return;
+    }
     const distance = this.moveHorizontally(step, this.updateDash(step));
     this.moveVertically(step, distance);
   }
@@ -124,7 +130,7 @@ export class MovementSystem {
     const climb = player.isGrounded ? distance * RAMP_SLOPE : 0;
     // Before falling, or a fast fall could skip the surface.
     this.findGround(player.feet + STEP_HEIGHT, climb);
-    if (this.input.consumeJump()) {
+    if (this.input.consumeJump() && !player.isDead) {
       this.jumpOrHover();
     }
     if (player.isGrounded) {

@@ -4,6 +4,8 @@ import { PostProcessing } from './PostProcessing';
 import { TimeController } from './TimeController';
 
 const MAX_PIXEL_RATIO = 2;
+/** A longer frame must not swallow what is left of a finale. */
+const MAX_FINALE_STEP = 1 / 10; // Seconds.
 
 /**
  * `dt` is the time that passes in the game, in seconds. `realDt` is the time since the last
@@ -16,6 +18,13 @@ export type Updater = { update(dt: number, realDt: number): void };
  * `pointer`: the camera has lost the mouse.
  */
 export type PauseReason = 'user' | 'tab' | 'pointer';
+
+/** What goes on for a moment after the end of a run. */
+type Finale = {
+  readonly updaters: readonly Updater[];
+  readonly onEnd: () => void;
+  timeLeft: number; // Seconds.
+};
 
 /** Runs the frame loop and renders. Everything else is registered from outside. */
 export class Game {
@@ -30,6 +39,7 @@ export class Game {
   private lastTime: number | null = null;
   /** The game runs only while this is empty, so one reason cannot end another's pause. */
   private readonly pauseReasons = new Set<PauseReason>();
+  private finale: Finale | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -82,6 +92,15 @@ export class Game {
     this.pauseReasons.delete(reason);
   }
 
+  /**
+   * Pauses the game for good, except for `updaters`: they go on for `duration` seconds, before
+   * `onEnd` is called. For the death of the player, whose fall should be seen.
+   */
+  finish(updaters: readonly Updater[], duration: number, onEnd: () => void): void {
+    this.pause();
+    this.finale = { updaters, onEnd, timeLeft: duration };
+  }
+
   /** Slows the game down for a moment of real time, see `TimeController`. */
   slowmo(factor: number, duration: number, cooldown?: number): void {
     this.time.slowmo(factor, duration, cooldown);
@@ -102,6 +121,7 @@ export class Game {
     this.updaters.length = 0;
     this.scene.clear();
     this.camera = null;
+    this.finale = null;
     this.time.reset();
     // Whether the tab is hidden does not depend on the run.
     this.pauseReasons.delete('user');
@@ -115,6 +135,8 @@ export class Game {
 
     if (this.pauseReasons.size === 0) {
       this.runUpdaters(dt);
+    } else if (this.finale && !this.pauseReasons.has('tab')) {
+      this.runFinale(dt, this.finale);
     }
     if (this.camera) {
       this.postProcessing.render(dt);
@@ -131,6 +153,18 @@ export class Game {
       if (this.pauseReasons.size > 0) {
         return;
       }
+    }
+  }
+
+  private runFinale(realDt: number, finale: Finale): void {
+    const dt = this.time.advance(realDt);
+    for (const updater of finale.updaters) {
+      updater.update(dt, realDt);
+    }
+    finale.timeLeft -= Math.min(dt, MAX_FINALE_STEP);
+    if (finale.timeLeft <= 0) {
+      this.finale = null;
+      finale.onEnd();
     }
   }
 

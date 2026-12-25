@@ -34,6 +34,8 @@ export const DASH_COOLDOWN = 0.8; // Seconds from the end of one dash to the nex
 
 /** Longest swing of the arm for a shot; faster weapons shorten it. */
 export const ATTACK_DURATION = 0.4; // Seconds.
+/** From the death to the game over screen, so that the fall is seen. */
+export const PLAYER_DEATH_DURATION = 1.4; // Seconds.
 
 /** How far the player leans forward during a dash. */
 export const DASH_LEAN = 0.35; // Radians.

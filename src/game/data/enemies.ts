@@ -104,6 +104,12 @@ export const REGULAR_ENEMIES: readonly EnemyDefinition[] = [SLIME, RUNNER, TANK,
 /** How far a ranged enemy lets the distance drift before it starts to walk again. */
 export const ATTACK_RANGE_TOLERANCE = 0.5; // Units.
 
+/**
+ * The swing or cast of an enemy, whose blow lands or whose projectile leaves in the middle. Only
+ * for show: when the player is hit does not depend on it.
+ */
+export const ENEMY_ATTACK_DURATION = 0.6; // Seconds.
+
 /** Enemies cannot hit a player who stands more than this above them. */
 export const MELEE_REACH_HEIGHT = 0.75; // Units.
 /** Jumping does not dodge enemies, but a player falling from a platform is out of reach above this. */

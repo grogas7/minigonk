@@ -51,6 +51,9 @@ export class SpawnSystem {
     for (const enemy of this.active) {
       enemy.update(clampedDt);
     }
+    if (this.player.isDead) {
+      return;
+    }
     this.elapsed += clampedDt;
     this.advanceWave();
     this.spawnDueBoss();

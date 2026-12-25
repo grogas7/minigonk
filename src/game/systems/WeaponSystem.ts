@@ -41,7 +41,9 @@ export class WeaponSystem {
     const { stats, position, weapon } = this.player;
     if (weapon.kind === 'aura') {
       // Pulses without a target too, so that it is always seen to be active.
-      this.auraSystem.pulse(weapon);
+      if (this.auraSystem.pulse(weapon)) {
+        this.player.attack();
+      }
       this.cooldown += 1 / stats.fireRate;
       return;
     }
@@ -57,6 +59,7 @@ export class WeaponSystem {
       const angle = pellets > 1 ? spread * (i / (pellets - 1) - 0.5) : 0;
       this.projectileSystem.spawn(weapon, stats, position, target.position, angle);
     }
+    this.player.attack();
     // Added rather than assigned, so the frame overshoot does not slow the rate.
     this.cooldown += 1 / stats.fireRate;
   }

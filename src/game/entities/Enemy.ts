@@ -3,7 +3,13 @@ import type { EventBus } from '../core/EventBus';
 import { GROUND_HEIGHT } from '../data/arena';
 import type { PlatformDefinition } from '../data/arena';
 import { BOSS_DEATH_SHAKE, ENEMY_HIT_FLASH_DURATION } from '../data/effects';
-import { BOSS, BOSS_ENRAGE, ELITE_COLOR, ELITE_GLOW } from '../data/enemies';
+import {
+  BOSS,
+  BOSS_ENRAGE,
+  ELITE_COLOR,
+  ELITE_GLOW,
+  ENEMY_ATTACK_DURATION,
+} from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import type { GameEvents } from './GameEvents';
 
@@ -38,6 +44,9 @@ export class Enemy {
   speedMultiplier = 1;
 
   private flashTimeLeft = 0;
+  private attackTimeLeft = 0;
+  private attacks = 0;
+  private hits = 0;
   private readonly events: EventBus<GameEvents>;
 
   constructor(definition: EnemyDefinition, events: EventBus<GameEvents>) {
@@ -87,6 +96,16 @@ export class Enemy {
     return this.flashTimeLeft > 0;
   }
 
+  /** Goes up with every attack and never back, so that whoever draws the enemy notices a new one. */
+  get attackCount(): number {
+    return this.attacks;
+  }
+
+  /** The same for every hit taken. */
+  get hitCount(): number {
+    return this.hits;
+  }
+
   /** Restores a pooled enemy to a fresh state, possibly as another type. */
   reset(definition: EnemyDefinition, xpBonus = 0, hpMultiplier = 1): void {
     this.definition = definition;
@@ -102,6 +121,7 @@ export class Enemy {
     this.speedMultiplier = 1;
     // A pooled enemy usually died in the middle of a flash.
     this.flashTimeLeft = 0;
+    this.attackTimeLeft = 0;
     this.groundLevel = GROUND_HEIGHT;
     this.position.y = this.groundLevel + definition.size / 2;
   }
@@ -114,6 +134,7 @@ export class Enemy {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.flashTimeLeft = ENEMY_HIT_FLASH_DURATION;
+    this.hits++;
     this.events.emit('damage:dealt', {
       position: this.position,
       amount,
@@ -134,8 +155,20 @@ export class Enemy {
     this.yaw = Math.atan2(x, z);
   }
 
-  /** Advances the hit flash. */
+  /**
+   * Begins a swing or a cast that lasts for `ENEMY_ATTACK_DURATION`, unless one is under way.
+   * It is only seen: whether it hits is up to the systems.
+   */
+  startAttack(): void {
+    if (this.attackTimeLeft === 0) {
+      this.attackTimeLeft = ENEMY_ATTACK_DURATION;
+      this.attacks++;
+    }
+  }
+
+  /** Advances the hit flash and the attack. */
   update(dt: number): void {
     this.flashTimeLeft = Math.max(0, this.flashTimeLeft - dt);
+    this.attackTimeLeft = Math.max(0, this.attackTimeLeft - dt);
   }
 }

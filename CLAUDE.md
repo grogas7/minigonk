@@ -49,11 +49,11 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | System | Responsibility | Status |
 | --- | --- | --- |
 | `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; stands on the hills, platforms and ramps of `core/Terrain`; no fall damage) |
-| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (separates in a second pass, once everyone has moved; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach) |
+| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (separates in a second pass, once everyone has moved; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach; begins the attacks of all of them `ENEMY_ATTACK_DURATION / 2` before they land) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time; brings enemies left behind back to the player) |
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
-| `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
+| `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances; lets the animated ones fall when they die | Landed (runs after the camera; limits in `data/models.ts`) |
 | `SpatialHash` | Finds enemies, props and platforms near a point | Landed (a data structure, not an updater; see Spatial hash) |
 | `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props, platforms and ramps, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
 | `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props and landmarks open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
@@ -61,7 +61,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; makes an aura pulse instead of firing; also evolves the weapon on level-ups) |
 | `AuraSystem` | Damage and visible field of an aura | Landed (`WeaponSystem` calls `pulse()`; updated after `BoundarySystem`, so that the field does not trail the player; applies damage until `CombatSystem` lands) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing and explosions, detects enemy hits and applies damage until `CombatSystem` lands) |
-| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
+| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted`, and `enemy:spent` for those used up by their hit; applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, weapon impacts, evolutions, chests and skills, and the trails of dashes and weapons | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `ImpactSystem` | Flashes and shockwaves of weapon impacts | Landed (cosmetic; two `InstancedMesh`, each capped by `MAX_IMPACT_LIGHTS`; shockwaves lie on the slope of the ground) |
@@ -102,6 +102,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 - `data/weapons.ts` has two kinds. A `projectile` weapon fires at the nearest enemy in `range`. An
   `aura` hits everyone within `range` with every pulse, `fireRate` times per second, without aiming.
+- `attack` is what the player does with the weapon: `strike`, `cast`, `throw` or `shoot`. The clips
+  are in `attackClips` in `data/models.ts`, for all characters, because they can hold any weapon.
+  `WeaponSystem` calls `Player.attack()` once per shot, and for an aura once per pulse that hits.
 - Every character starts with a weapon of their own: Aura, Firestaff or Shuriken. No upgrade leads
   back to these, and they have no evolutions yet.
 - A projectile with an `explosion` ends at the first enemy and deals no damage of its own: everyone
@@ -151,7 +154,10 @@ One file per system in `src/game/systems/`. Update the status as they land.
   to the values in `data/effects.ts`.
 - Hits on a boss have a `cooldown`, or fast weapons would keep the game slow: aim for an average of at
   least 85% speed with a Plasma Beam. All hit-stops with a cooldown share it; the others ignore it.
-- Its time stands still during a pause, so the slow motion of an evolution follows its screen.
+- `Game.finish()` ends a run: the game stays paused, and only the updaters in `deathScene` in
+  `main.ts` go on for `PLAYER_DEATH_DURATION`, until the game over screen. Leave out whatever could
+  hurt the player, pick something up or open a screen. The others check `Player.isDead`.
+- The time of the slow motion stands still during a pause, so the slow motion of an evolution follows its screen.
 - Updaters get the slowed `dt` and do not notice. The second argument, `realDt`, is for what must not
   slow down: the FPS counter and the turning of the camera.
 - `ui/ComboPopup` announces the `STREAK_MILESTONES`. `streakPitch()` raises the sound of every kill.
@@ -212,9 +218,10 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | --- | --- | --- |
 | `core/AssetLoader` | Loads the glTF models once per page, scales them and hands out copies | Landed |
 | `core/mergeParts` | Turns a toon model with its attachments and textures into a single mesh | Landed |
+| `core/cutClips` | Cuts attacks, deaths and flinches out of the clips, once per clip | Landed |
 | `core/createOrnament` | Shapes without a file: the crown of the boss, the ring of the wand | Landed |
 | `core/thinOut` | Removes triangles from the models that are drawn as a crowd | Landed |
-| `entities/AnimatedModel` | One entity's copy: own materials, animations per state, attacks | Landed |
+| `entities/AnimatedModel` | One entity's copy: own materials, animations per state, attacks, flinches | Landed |
 | `entities/HitFlash` | Hit flash on the materials of a model or a fallback shape | Landed |
 | `core/bakePose` | Freezes a model into one geometry without bones, for instancing | Landed |
 | `entities/EnemyView` | An `AnimatedModel` lent to one enemy after another | Landed |
@@ -223,13 +230,16 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Files, sizes, clip names, attachments and grips are in `data/models.ts`. To add a model, extend
   `ModelId` and `MODELS` and put the file in `public/models/`.
 - The characters, enemies and most weapons are from KayKit, in `public/models/kaykit/`. All its
-  characters share one skeleton, so any clip of `kaykit/animations` fits any of them, and its
+  characters share one skeleton, so any clip of `kaykit-anims` fits any of them, and its
   weapons fit into the sockets of the hands as they are. Others need a `grip`.
 - Without a `fitAxis`, `size` is a factor on the file. Use that for KayKit, or a hat would shrink
   the character below it.
 - Match `walkClipSpeed` to the speed on the ground; `data/models.ts` says how fast every clip walks.
-- The player's `attackClip` is added on top of the other animations, from the hips upward, for every
-  shot of a weapon with `isSwung`. `WeaponBase.model` is what the player holds.
+- An attack replaces the animation of the upper body, while the legs go on. The mixer averages by
+  weight, so `AnimatedModel` gives it a huge one. The turn of the hips moves into the spine
+  (`core/cutClips`), or the arms would aim past the target. A flinch is added on top of everything.
+- `isHeld` keeps the pose between quick shots. Use it for weapons that are aimed.
+- A `grip` has to fit the attack of the weapon: turn it so that it points ahead while they shoot.
 - After changing what the boss carries, compare its reach with the `setback` of the cliffs.
 - `AssetLoader.get()` returns `null` for a missing model and a primitive
   shape must then be shown: a missing file must never break the game.
@@ -243,6 +253,12 @@ One file per system in `src/game/systems/`. Update the status as they land.
   `MAX_ANIMATED_ENEMIES` visible enemies within `ANIMATED_ENEMY_DISTANCE` of the camera, and draws
   the others in the model's idle pose with two draw calls per type, one for the outlines. This took 500 enemies from
   43 FPS to the 144 FPS cap of the test display (GTX 1660 Ti, 1080p).
+- An enemy is gone for all systems as soon as it dies, so nothing can touch it. Only its view stays:
+  `EnemyRenderSystem` takes it over on `enemy:died` and `enemy:spent` and lets it fall for the
+  `duration` of its `deathClip`. At most `MAX_DYING_ENEMIES` fall at a time, and those without a
+  view, far away, just vanish. 20 deaths per second cost 1 ms per frame, for the additional models.
+- `Enemy.attackCount` and `hitCount` only go up. `EnemyView` compares them with what it has shown,
+  because an enemy can get or lose its view at any time.
 - Views are pooled per model; enemies themselves share one pool.
 - Instances flash through their instance color, which only multiplies: a color channel of exactly
   0 in a model would stay dark. `ToonMaterial` turns what exceeds white into a glow, or the bloom

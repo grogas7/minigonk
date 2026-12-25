@@ -18,6 +18,7 @@ import {
 } from './game/data/effects';
 import type { HitStop } from './game/data/effects';
 import { META_UPGRADES, metaUpgradeCost } from './game/data/metaUpgrades';
+import { PLAYER_DEATH_DURATION } from './game/data/player';
 import { streakPitch } from './game/data/streaks';
 import { Arena } from './game/entities/Arena';
 import type { GameEvents } from './game/entities/GameEvents';
@@ -210,6 +211,7 @@ const startRun = (character: CharacterDefinition): void => {
     orbitCamera.camera,
     spawnSystem.enemies,
     assets,
+    events,
   );
   const projectileSystem = new ProjectileSystem(
     game.scene,
@@ -232,9 +234,26 @@ const startRun = (character: CharacterDefinition): void => {
     enemyProjectileSystem,
   );
   const skillSystem = new SkillSystem(player, spawnSystem.enemies, enemyAISystem, input, events);
+  const movementSystem = new MovementSystem(player, input, orbitCamera, events, arena.terrain);
+  const boundarySystem = new BoundarySystem(
+    player,
+    spawnSystem.enemies,
+    spawnSystem.enemyHash,
+    arena.obstacles,
+    enemyProjectileSystem,
+    arena.terrain,
+  );
   const particleSystem = new ParticleSystem(game.scene, events);
   const impactSystem = new ImpactSystem(game.scene, events, arena.terrain);
   const fireflySystem = new FireflySystem(game.scene, player, arena.terrain);
+  const occlusionSystem = new OcclusionSystem(
+    orbitCamera.camera,
+    player,
+    arena.terrain,
+    arena.platforms,
+    arena.cutaway,
+  );
+  const lodSystem = new LodSystem(orbitCamera.camera, player, arena);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
   const damageNumbers = new DamageNumbers(events, orbitCamera.camera);
@@ -299,9 +318,28 @@ const startRun = (character: CharacterDefinition): void => {
     }
     showMetaShop();
   });
+  // Only what is needed to see the player fall, in the order of the updaters below. Shots in flight
+  // still count, but without pickups there can be no level-up behind the game over screen.
+  const deathScene = [
+    player,
+    spawnSystem,
+    enemyAISystem,
+    projectileSystem,
+    enemyProjectileSystem,
+    particleSystem,
+    impactSystem,
+    movementSystem,
+    boundarySystem,
+    auraSystem,
+    fireflySystem,
+    orbitCamera,
+    occlusionSystem,
+    lodSystem,
+    enemyRenderSystem,
+    damageNumbers,
+  ];
   events.on('player:died', () => {
-    game.pause();
-    gameOverScreen.show(statsSystem);
+    game.finish(deathScene, PLAYER_DEATH_DURATION, () => gameOverScreen.show(statsSystem));
   });
 
   // Order matters: the hit flashes advance (the player's on its own, the enemies' in
@@ -329,30 +367,13 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(impactSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events, arena.terrain));
   game.addUpdater(new ItemSystem(game.scene, player, events, arena.terrain, skillSystem));
-  game.addUpdater(new MovementSystem(player, input, orbitCamera, events, arena.terrain));
-  game.addUpdater(
-    new BoundarySystem(
-      player,
-      spawnSystem.enemies,
-      spawnSystem.enemyHash,
-      arena.obstacles,
-      enemyProjectileSystem,
-      arena.terrain,
-    ),
-  );
+  game.addUpdater(movementSystem);
+  game.addUpdater(boundarySystem);
   game.addUpdater(auraSystem);
   game.addUpdater(fireflySystem);
   game.addUpdater(orbitCamera);
-  game.addUpdater(
-    new OcclusionSystem(
-      orbitCamera.camera,
-      player,
-      arena.terrain,
-      arena.platforms,
-      arena.cutaway,
-    ),
-  );
-  game.addUpdater(new LodSystem(orbitCamera.camera, player, arena));
+  game.addUpdater(occlusionSystem);
+  game.addUpdater(lodSystem);
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
   game.addUpdater(hud);

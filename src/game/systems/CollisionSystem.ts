@@ -67,6 +67,7 @@ export class CollisionSystem {
       this.events.emit('enemy:contacted', { position: this.burstOrigin, color });
       this.player.takeDamage(enemy.damage);
       if (contactDamageInterval === 0) {
+        this.events.emit('enemy:spent', enemy);
         this.spawnSystem.despawn(enemy);
       } else {
         enemy.contactCooldown = contactDamageInterval;

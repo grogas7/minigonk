@@ -65,7 +65,6 @@ KayKit Character Pack: Adventurers 2.0 (free version), Kay Lousberg (www.kaylous
 (https://kaylousberg.itch.io/kaykit-adventurers)
   kaykit/adventurers  Knight, Mage, Rogue_Hooded, crossbow_1handed, dagger, shield_round_color,
                       staff, wand, and their textures
-  kaykit/animations   Rig_Medium_General, Rig_Medium_MovementBasic  (also in the pack below)
 
 KayKit Character Pack: Skeletons 1.1 (free version), Kay Lousberg (www.kaylousberg.com)
 (https://kaylousberg.itch.io/kaykit-skeletons)
@@ -74,6 +73,11 @@ KayKit Character Pack: Skeletons 1.1 (free version), Kay Lousberg (www.kaylousbe
                       Skeleton_Warrior  the tank and the boss
                       Skeleton_Mage     the shooter
                       Skeleton_Axe, Skeleton_Blade, Skeleton_Shield_Large_A, Skeleton_Staff
+
+KayKit Character Animations 1.1 (free version), Kay Lousberg (www.kaylousberg.com)
+(https://kaylousberg.itch.io/kaykit-character-animations)
+  kaykit-anims        Rig_Medium_General, Rig_Medium_MovementBasic, Rig_Medium_CombatMelee,
+                      Rig_Medium_CombatRanged, Rig_Medium_Special
 
 Blaster Kit 2.1, Kenney (https://opengameart.org/content/blaster-kit)
   blaster/blaster     blaster-b

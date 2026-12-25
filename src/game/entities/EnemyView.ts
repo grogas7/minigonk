@@ -5,6 +5,8 @@ import {
   ENEMY_HIT_FLASH_DURATION,
   ENEMY_HIT_FLASH_GLOW,
 } from '../data/effects';
+import { ENEMY_ATTACK_DURATION } from '../data/enemies';
+import { MODELS } from '../data/models';
 import type { ModelId } from '../data/models';
 import { AnimatedModel } from './AnimatedModel';
 import type { Enemy } from './Enemy';
@@ -20,6 +22,11 @@ export class EnemyView {
   private isFlashing = false;
   private glowColor = 0;
   private glowIntensity = 0;
+  // Of the enemy, as far as they have been shown.
+  private attackCount = 0;
+  private hitCount = 0;
+  /** Seconds until the fallen enemy disappears. */
+  private deathTimeLeft = 0;
 
   private constructor(modelId: ModelId, model: AnimatedModel) {
     this.modelId = modelId;
@@ -39,8 +46,16 @@ export class EnemyView {
     return model ? new EnemyView(modelId, model) : null;
   }
 
+  /** Whether the enemy can fall, instead of just disappearing. */
+  get canDie(): boolean {
+    return this.model.canDie;
+  }
+
   /** Starts over for another enemy. */
-  reset(): void {
+  reset(enemy: Enemy): void {
+    // What happened before is not made up for.
+    this.attackCount = enemy.attackCount;
+    this.hitCount = enemy.hitCount;
     this.setFlashing(false);
     this.model.stop();
     // The pose of the instances, so that the switch from one does not show.
@@ -51,20 +66,52 @@ export class EnemyView {
 
   /** Follows the enemy and advances the animation. */
   update(enemy: Enemy, dt: number): void {
-    const { position, radius, yaw, definition } = enemy;
-    // Models stand on their origin.
-    this.object.position.set(position.x, position.y - radius, position.z);
-    this.object.rotation.y = yaw;
-    this.object.scale.setScalar(definition.size);
+    this.place(enemy);
     this.setFlashing(enemy.isFlashing);
     this.setGlow(enemy.glowColor, enemy.glowIntensity);
     this.model.play(enemy.isMoving ? 'walk' : 'idle');
+    if (enemy.attackCount !== this.attackCount) {
+      this.attackCount = enemy.attackCount;
+      this.model.attack(enemy.definition.ranged ? 'cast' : 'strike', ENEMY_ATTACK_DURATION);
+    }
+    if (enemy.hitCount !== this.hitCount) {
+      this.hitCount = enemy.hitCount;
+      this.model.flinch();
+    }
     // Slowed enemies would seem to slide otherwise.
-    this.model.update(dt * enemy.speedMultiplier);
+    this.model.setPace(enemy.speedMultiplier);
+    this.model.update(dt);
+  }
+
+  /** Falls where the enemy is, which is free for reuse afterwards. */
+  die(enemy: Enemy): void {
+    this.place(enemy);
+    this.model.play('dead');
+    this.deathTimeLeft = MODELS[this.modelId].deathClip?.duration ?? 0;
+    this.setFlashing(false);
+    if (enemy.isFlashing) {
+      // Times itself, now that the enemy does not anymore.
+      this.flash.start();
+    }
+  }
+
+  /** Advances the fall. Returns whether there is still something to see. */
+  updateDeath(dt: number): boolean {
+    this.deathTimeLeft -= dt;
+    this.flash.update(dt);
+    this.model.update(dt);
+    return this.deathTimeLeft > 0;
   }
 
   dispose(): void {
     this.model.dispose();
+  }
+
+  private place({ position, radius, yaw, definition }: Enemy): void {
+    // Models stand on their origin.
+    this.object.position.set(position.x, position.y - radius, position.z);
+    this.object.rotation.y = yaw;
+    this.object.scale.setScalar(definition.size);
   }
 
   private setGlow(color: number, intensity: number): void {

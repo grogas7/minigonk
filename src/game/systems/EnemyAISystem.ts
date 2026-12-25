@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlatformDefinition } from '../data/arena';
 import {
   ATTACK_RANGE_TOLERANCE,
+  ENEMY_ATTACK_DURATION,
   ENEMY_SEPARATION,
   MELEE_REACH_HEIGHT,
   ORBIT_LEAD,
@@ -14,6 +15,8 @@ import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { SpatialHash } from './SpatialHash';
 
 const MAX_DT = 1 / 30;
+/** From the beginning of an attack until its blow lands or its projectile leaves. */
+const ATTACK_LEAD = ENEMY_ATTACK_DURATION / 2; // Seconds.
 
 /** Steers the enemies, keeps them apart, and lets the ranged ones shoot. */
 export class EnemyAISystem {
@@ -42,6 +45,13 @@ export class EnemyAISystem {
   }
 
   update(dt: number): void {
+    if (this.player.isDead) {
+      // They stop and watch, or they would bury the fall under themselves.
+      for (const enemy of this.enemies) {
+        enemy.isMoving = false;
+      }
+      return;
+    }
     const clampedDt = Math.min(dt, MAX_DT);
     const { position, groundLevel, platform, radius, stats } = this.player;
     const speedMultiplier = stats.enemySpeed * this.speedMultiplier;
@@ -60,6 +70,7 @@ export class EnemyAISystem {
       } else {
         enemy.goal.copy(position);
         this.approachGoal(enemy, maxStep);
+        this.swing(enemy);
       }
       this.enemyHash.place(enemy, enemy.position.x, enemy.position.z, enemy.radius);
     }
@@ -116,6 +127,17 @@ export class EnemyAISystem {
     enemy.face(dx, dz);
   }
 
+  /** Begins to strike in time for the next contact hit, which CollisionSystem applies. */
+  private swing(enemy: Enemy): void {
+    const { position, radius } = this.player;
+    const reach = enemy.radius + radius + enemy.speed * ATTACK_LEAD;
+    const dx = enemy.position.x - position.x;
+    const dz = enemy.position.z - position.z;
+    if (enemy.contactCooldown <= ATTACK_LEAD && dx * dx + dz * dz < reach * reach) {
+      enemy.startAttack();
+    }
+  }
+
   /** Circles the platform of a player out of reach, by following a point ahead on the circle. */
   private orbit(enemy: Enemy, platform: PlatformDefinition, maxStep: number): void {
     enemy.orbitedPlatform = platform;
@@ -167,12 +189,16 @@ export class EnemyAISystem {
   }
 
   private attack(enemy: Enemy, ranged: RangedAttack, dt: number): void {
-    enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
     // The tolerance lets it shoot wherever it may stand still.
-    if (
-      enemy.attackCooldown > 0 ||
-      enemy.position.distanceTo(this.aim) > ranged.attackRange + ATTACK_RANGE_TOLERANCE
-    ) {
+    const isInRange =
+      enemy.position.distanceTo(this.aim) <= ranged.attackRange + ATTACK_RANGE_TOLERANCE;
+    // Out of range there has to be enough left for the cast, or the first shot would come without.
+    enemy.attackCooldown = Math.max(isInRange ? 0 : ATTACK_LEAD, enemy.attackCooldown - dt);
+    if (!isInRange || enemy.attackCooldown > ATTACK_LEAD) {
+      return;
+    }
+    if (enemy.attackCooldown > 0) {
+      enemy.startAttack();
       return;
     }
     this.projectiles.spawn(ranged, enemy, this.aim);

@@ -1,13 +1,24 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
-import { ANIMATION_FADE, ATTACK_FADE, MODELS } from '../data/models';
-import type { AttackClip, ModelId } from '../data/models';
+import { cutClip, cutFlinch, cutUpperBody } from '../core/cutClips';
+import {
+  ANIMATION_FADE,
+  ATTACK_FADE,
+  DEATH_FADE,
+  FLINCH_DURATION,
+  MODELS,
+} from '../data/models';
+import type { AttackId, ModelId } from '../data/models';
 import type { GlowingMaterial } from './glow';
 
-export type ModelState = 'idle' | 'walk' | 'air' | 'dash';
+/** A dead model falls once and stays in the last pose. */
+export type ModelState = 'idle' | 'walk' | 'air' | 'dash' | 'dead';
 
-/** Frames per second at which the clips are cut. */
-const CLIP_RATE = 30;
+/**
+ * The most that an attack takes over from the state's animation. All of it would need an endless
+ * weight.
+ */
+const MAX_ATTACK_SHARE = 0.98;
 
 /** One entity's copy of a loaded model, with its own materials and animation. */
 export class AnimatedModel {
@@ -15,10 +26,22 @@ export class AnimatedModel {
   /** Owned by this copy, so changing them does not affect other entities. */
   readonly materials: readonly GlowingMaterial[];
 
+  private readonly modelId: ModelId;
+  private readonly clips: readonly THREE.AnimationClip[];
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions: Readonly<Record<ModelState, THREE.AnimationAction | null>>;
   private current: THREE.AnimationAction | null = null;
-  private readonly attackAction: THREE.AnimationAction | null;
+  private readonly walkSpeed: number;
+  private pace = 1;
+
+  private readonly attackActions = new Map<AttackId, THREE.AnimationAction | null>();
+  private attackAction: THREE.AnimationAction | null = null;
+  private attackTimeLeft = 0;
+  /** Seconds in which the attack blends in, and out again. */
+  private attackFade = 0;
+  /** How much of the upper body follows the attack, from 0 to 1. */
+  private attackShare = 0;
+  private readonly flinchAction: THREE.AnimationAction | null;
 
   private constructor(
     object: THREE.Object3D,
@@ -26,16 +49,16 @@ export class AnimatedModel {
     modelId: ModelId,
   ) {
     this.object = object;
+    this.clips = clips;
+    this.modelId = modelId;
     this.materials = cloneMaterials(object);
     this.mixer = new THREE.AnimationMixer(object);
 
-    const { idleClip, walkClip, airClip, dashClip, attackClip } = MODELS[modelId];
+    const { idleClip, walkClip, airClip, dashClip, flinchClip, deathClip } = MODELS[modelId];
     const { walkClipSpeed = 1, dashClipSpeed = 1 } = MODELS[modelId];
-    const findClip = (name: string | undefined): THREE.AnimationClip | undefined =>
-      clips.find((candidate) => candidate.name === name);
     const usedClips = new Set<THREE.AnimationClip>();
     const createAction = (name: string | undefined, speed = 1): THREE.AnimationAction | null => {
-      const clip = findClip(name);
+      const clip = this.findClip(name);
       if (!clip) {
         return null;
       }
@@ -44,24 +67,38 @@ export class AnimatedModel {
       usedClips.add(clip);
       return this.mixer.clipAction(ownClip).setEffectiveTimeScale(speed);
     };
+    this.walkSpeed = walkClipSpeed;
     const walk = createAction(walkClip, walkClipSpeed);
+
+    const deathSource = this.findClip(deathClip?.name);
+    const dead =
+      deathClip && deathSource ? this.mixer.clipAction(cutClip(deathSource, deathClip)) : null;
+    if (deathClip && dead) {
+      dead.setLoop(THREE.LoopOnce, 1).setDuration(deathClip.duration);
+      dead.clampWhenFinished = true;
+    }
     this.actions = {
       idle: createAction(idleClip),
       walk,
       air: createAction(airClip) ?? walk,
       dash: createAction(dashClip, dashClipSpeed) ?? walk,
+      dead,
     };
 
-    const source = findClip(attackClip?.name);
-    this.attackAction =
-      attackClip && source ? this.mixer.clipAction(cutAttack(source, attackClip)) : null;
-    this.attackAction?.setLoop(THREE.LoopOnce, 1);
+    const flinchSource = this.findClip(flinchClip);
+    this.flinchAction = flinchSource ? this.mixer.clipAction(cutFlinch(flinchSource)) : null;
+    this.flinchAction?.setLoop(THREE.LoopOnce, 1).setDuration(FLINCH_DURATION);
   }
 
   /** Returns null if the model is not loaded; the caller then shows a primitive shape. */
   static create(assets: AssetLoader, modelId: ModelId): AnimatedModel | null {
     const object = assets.get(modelId);
     return object ? new AnimatedModel(object, assets.getAnimations(modelId), modelId) : null;
+  }
+
+  /** Whether the model can fall, instead of just disappearing. */
+  get canDie(): boolean {
+    return this.actions.dead !== null;
   }
 
   /** Blends into the state's animation, or keeps the current one if the model lacks it. */
@@ -72,22 +109,55 @@ export class AnimatedModel {
     }
     next.reset().play();
     if (this.current) {
-      next.crossFadeFrom(this.current, ANIMATION_FADE, false);
+      next.crossFadeFrom(this.current, state === 'dead' ? DEATH_FADE : ANIMATION_FADE, false);
     }
     this.current = next;
+    if (state === 'dead') {
+      // Blends out from here, or the arms would go on with it while the body falls.
+      this.attackTimeLeft = Math.min(this.attackTimeLeft, this.attackFade);
+    }
   }
 
-  /** Swings once on top of the state's animation, within `duration` seconds. */
-  attack(duration: number): void {
-    const action = this.attackAction;
-    if (action) {
-      const speed = Math.max(1, action.getClip().duration / duration);
-      action.reset().setEffectiveTimeScale(speed).play();
+  /**
+   * Attacks once with the upper body, within `duration` seconds unless the pose is held. Models
+   * without that attack do nothing.
+   */
+  attack(id: AttackId, duration: number): void {
+    const action = this.attackActionOf(id);
+    if (!action) {
+      return;
+    }
+    if (action !== this.attackAction) {
+      this.stopAttack();
+      this.attackAction = action;
+    }
+    const clipDuration = action.getClip().duration;
+    const isHeld = MODELS[this.modelId].attackClips?.[id]?.isHeld ?? false;
+    this.attackTimeLeft = isHeld ? clipDuration : duration;
+    this.attackFade = this.attackTimeLeft * ATTACK_FADE;
+    action.reset().setDuration(this.attackTimeLeft).play();
+    this.applyAttackShare(action);
+  }
+
+  /** Jerks back once, on top of everything else. */
+  flinch(): void {
+    const action = this.flinchAction;
+    if (action && !action.isRunning()) {
+      action.reset().play();
+    }
+  }
+
+  /** Factor on the speed of the walk, for those who are slowed down. */
+  setPace(pace: number): void {
+    if (pace !== this.pace) {
+      this.pace = pace;
+      this.actions.walk?.setEffectiveTimeScale(this.walkSpeed * pace);
     }
   }
 
   /** Returns to the bind pose, so that the next animation starts without a blend. */
   stop(): void {
+    this.stopAttack();
     this.mixer.stopAllAction();
     this.current = null;
   }
@@ -102,13 +172,7 @@ export class AnimatedModel {
   }
 
   update(dt: number): void {
-    const action = this.attackAction;
-    if (action?.isRunning()) {
-      // In and out, because the first and the last pose of the clip do not match the state's.
-      const progress = action.time / action.getClip().duration;
-      const weight = Math.min(progress, 1 - progress) / ATTACK_FADE;
-      action.setEffectiveWeight(THREE.MathUtils.clamp(weight, 0, 1));
-    }
+    this.updateAttack(dt);
     this.mixer.update(dt);
   }
 
@@ -125,23 +189,57 @@ export class AnimatedModel {
       material.dispose();
     }
   }
-}
 
-/** Turns part of a clip into what it adds to the first pose of the whole clip. */
-function cutAttack(clip: THREE.AnimationClip, { from, to }: AttackClip): THREE.AnimationClip {
-  const part = THREE.AnimationUtils.subclip(
-    clip,
-    `${clip.name}|attack`,
-    Math.round(from * CLIP_RATE),
-    Math.round(to * CLIP_RATE),
-    CLIP_RATE,
-  );
-  // Below the hips the state's animation goes on, or the feet would slide.
-  part.tracks = part.tracks.filter(({ name }) => UPPER_BODY.test(name));
-  return THREE.AnimationUtils.makeClipAdditive(part, 0, clip, CLIP_RATE);
-}
+  private stopAttack(): void {
+    this.attackAction?.stop();
+    this.attackAction = null;
+    this.attackTimeLeft = 0;
+    this.attackShare = 0;
+  }
 
-const UPPER_BODY = /^(spine|chest|head|upperarm|lowerarm|wrist|hand)/;
+  private updateAttack(dt: number): void {
+    const action = this.attackAction;
+    if (!action) {
+      return;
+    }
+    this.attackTimeLeft -= dt;
+    if (this.attackTimeLeft <= 0) {
+      this.stopAttack();
+      return;
+    }
+    // In and out, because the first and the last pose of the clip do not match the state's.
+    const step = this.attackTimeLeft > this.attackFade ? dt : -dt;
+    this.attackShare = THREE.MathUtils.clamp(this.attackShare + step / this.attackFade, 0, 1);
+    this.applyAttackShare(action);
+  }
+
+  /** The mixer takes the average by weight, and the state's animation has a weight of 1. */
+  private applyAttackShare(action: THREE.AnimationAction): void {
+    const share = Math.min(this.attackShare, MAX_ATTACK_SHARE);
+    action.setEffectiveWeight(share / (1 - share));
+  }
+
+  /** Created when it is first needed: the player has all of them, but uses few. */
+  private attackActionOf(id: AttackId): THREE.AnimationAction | null {
+    let action = this.attackActions.get(id);
+    if (action === undefined) {
+      const cut = MODELS[this.modelId].attackClips?.[id];
+      const source = this.findClip(cut?.name);
+      action = cut && source ? this.mixer.clipAction(cutUpperBody(source, cut)) : null;
+      if (action) {
+        action.setLoop(THREE.LoopOnce, 1);
+        // Holds the last pose while it blends out.
+        action.clampWhenFinished = true;
+      }
+      this.attackActions.set(id, action);
+    }
+    return action;
+  }
+
+  private findClip(name: string | undefined): THREE.AnimationClip | undefined {
+    return this.clips.find((candidate) => candidate.name === name);
+  }
+}
 
 function cloneMaterials(object: THREE.Object3D): GlowingMaterial[] {
   const clones = new Map<THREE.Material, GlowingMaterial>();

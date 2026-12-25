@@ -38,11 +38,13 @@ export class AuraSystem {
     scene.add(this.field.mesh);
   }
 
-  /** Hits everyone in the area once. */
-  pulse(weapon: AuraWeapon): void {
+  /** Hits everyone in the area once. Returns whether there was anyone. */
+  pulse(weapon: AuraWeapon): boolean {
     const { stats, position } = this.player;
+    let hasHit = false;
     this.timeSincePulse = 0;
     forEachEnemyWithin(this.enemies, position, stats.range, (enemy) => {
+      hasHit = true;
       // On the side of the enemy that faces the player.
       this.effectPosition
         .subVectors(position, enemy.position)
@@ -52,13 +54,14 @@ export class AuraSystem {
       this.events.emit('weapon:impact', { weapon, position: this.effectPosition });
       hitEnemy(enemy, stats.hitDamage, stats.critChance);
     });
+    return hasHit;
   }
 
   /** Moves the visible area along with the player. */
   update(dt: number): void {
-    const { weapon, stats, position, groundLevel } = this.player;
-    this.field.mesh.visible = weapon.kind === 'aura';
-    if (weapon.kind !== 'aura') {
+    const { weapon, stats, position, groundLevel, isDead } = this.player;
+    this.field.mesh.visible = weapon.kind === 'aura' && !isDead;
+    if (weapon.kind !== 'aura' || isDead) {
       return;
     }
     const step = Math.min(dt, MAX_DT);

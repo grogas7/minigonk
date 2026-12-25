@@ -42,11 +42,28 @@ export type Attachment = Mount & {
   readonly scale?: number;
 };
 
-/** A part of a clip that is played on top of whatever the model is doing. */
-export type AttackClip = {
+/** A part of a clip. */
+export type ClipCut = {
   readonly name: string;
   readonly from: number; // Seconds.
   readonly to: number; // Seconds.
+};
+
+/** The ways to attack. What the player does depends on the weapon at hand. */
+export type AttackId = 'strike' | 'cast' | 'throw' | 'shoot';
+
+/** Played by the upper body, while the legs go on with whatever the model is doing. */
+export type AttackClip = ClipCut & {
+  /**
+   * Plays at its own speed and keeps the pose until the last of several quick attacks, instead of
+   * fitting a whole movement into each of them. For weapons that are aimed.
+   */
+  readonly isHeld?: boolean;
+};
+
+export type DeathClip = ClipCut & {
+  /** Until an enemy disappears. The player stays in the last pose. */
+  readonly duration: number; // Seconds.
 };
 
 export type ModelDefinition = {
@@ -70,7 +87,10 @@ export type ModelDefinition = {
   readonly airClip?: string;
   /** Defaults to the walk clip. */
   readonly dashClip?: string;
-  readonly attackClip?: AttackClip;
+  readonly attackClips?: Readonly<Partial<Record<AttackId, AttackClip>>>;
+  /** Added on top of everything else, from the hips upward. Has to end in the pose it starts in. */
+  readonly flinchClip?: string;
+  readonly deathClip?: DeathClip;
   /** Playback speeds of the walk and dash clips. Default to 1. */
   readonly walkClipSpeed?: number;
   readonly dashClipSpeed?: number;
@@ -81,7 +101,10 @@ export type ModelDefinition = {
   readonly isToon?: boolean;
   /** Only for toon models. */
   readonly attachments?: readonly Attachment[];
-  /** How the player holds a weapon that does not point along the socket of the hand by itself. */
+  /**
+   * How the player holds a weapon that does not point along the socket of the hand by itself.
+   * While they aim, its X points ahead and its Y up; while the arm hangs, X points down.
+   */
   readonly grip?: Mount;
   /**
    * Replaces the colors of materials, by the names they have in the file. Multiplied with the
@@ -99,13 +122,29 @@ const SKELETONS = 'models/kaykit/skeletons';
 const KAYKIT = {
   isToon: true,
   animationFiles: [
-    'models/kaykit/animations/Rig_Medium_General.glb',
-    'models/kaykit/animations/Rig_Medium_MovementBasic.glb',
+    'models/kaykit-anims/Rig_Medium_General.glb',
+    'models/kaykit-anims/Rig_Medium_MovementBasic.glb',
+    'models/kaykit-anims/Rig_Medium_CombatMelee.glb',
+    'models/kaykit-anims/Rig_Medium_CombatRanged.glb',
+    'models/kaykit-anims/Rig_Medium_Special.glb',
   ],
   idleClip: 'Idle_A',
+  flinchClip: 'Hit_B',
 } as const;
 
-const SKELETON = { ...KAYKIT, colors: { Glow: 0xffa81a } } as const;
+// The attacks of the enemies land in the middle of the cut, see `ENEMY_ATTACK_DURATION`.
+const PUNCH = { name: 'Melee_Unarmed_Attack_Punch_A', from: 0.25, to: 0.85 } as const;
+const CHOP = { name: 'Melee_1H_Attack_Chop', from: 0.32, to: 0.92 } as const;
+const HEAVY_CHOP = { name: 'Melee_2H_Attack_Chop', from: 0.4, to: 1.4 } as const;
+const CAST = { name: 'Ranged_Magic_Shoot', from: 0, to: 0.5 } as const;
+
+const SKELETON = {
+  ...KAYKIT,
+  colors: { Glow: 0xffa81a },
+  attackClips: { strike: PUNCH },
+  // The bones fall apart. Until they lie still, it would take 2 seconds.
+  deathClip: { name: 'Skeletons_Death', from: 0, to: 0.7, duration: 0.55 },
+} as const;
 
 // The bones as three.js names them, which leaves out the dots. The hands have sockets in which the
 // weapons of KayKit fit as they are.
@@ -123,8 +162,15 @@ const PLAYER = {
   airClip: 'Jump_Idle',
   dashClip: 'Running_B',
   dashClipSpeed: 1.8,
-  // From the arm drawn back to the end of the throw.
-  attackClip: { name: 'Throw', from: 0.5, to: 1.2 },
+  // The projectile leaves at the beginning of the cut, so they start right before the arm comes
+  // down.
+  attackClips: {
+    strike: { name: 'Melee_1H_Attack_Chop', from: 0.42, to: 0.95 },
+    cast: { name: 'Ranged_Magic_Shoot', from: 0.1, to: 0.55 },
+    throw: { name: 'Throw', from: 0.55, to: 1.15 },
+    shoot: { name: 'Ranged_1H_Shoot', from: 0.45, to: 1, isHeld: true },
+  },
+  deathClip: { name: 'Death_A', from: 0, to: 0.8, duration: 0.8 },
 } as const;
 
 export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
@@ -148,6 +194,7 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     stretch: 1.15,
     walkClip: 'Walking_C',
     walkClipSpeed: 1.5,
+    attackClips: { strike: CHOP },
     attachments: [
       { source: { file: `${SKELETONS}/Skeleton_Blade.gltf` }, bone: RIGHT_HAND },
       { source: { file: `${SKELETONS}/Skeleton_Shield_Large_A.gltf` }, bone: LEFT_HAND },
@@ -159,6 +206,7 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     size: 0.65,
     walkClip: 'Walking_B',
     walkClipSpeed: 2,
+    attackClips: { cast: CAST },
     attachments: [{ source: { file: `${SKELETONS}/Skeleton_Staff.gltf` }, bone: RIGHT_HAND }],
   },
   // The tank without its helmet. The golem of the pack is not free.
@@ -170,6 +218,9 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     colors: { skeleton: 0xff8c84, Glow: 0xff2a10 },
     hiddenNodes: ['Skeleton_Warrior_Helmet'],
     walkClip: 'Walking_A',
+    attackClips: { strike: HEAVY_CHOP },
+    // Sways for a moment before it falls on its face.
+    deathClip: { name: 'Death_B', from: 0.3, to: 2.2, duration: 1.7 },
     attachments: [
       { source: { ornament: 'crown' }, bone: HEAD, position: [0, 0.72, 0], scale: 0.9 },
       { source: { file: `${SKELETONS}/Skeleton_Axe.gltf` }, bone: RIGHT_HAND, scale: 1.2 },
@@ -201,14 +252,14 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
     isToon: true,
     file: `${ADVENTURERS}/crossbow_1handed.gltf`,
     size: 1,
-    grip: { rotation: [-Math.PI / 2, 0, Math.PI / 2] },
+    grip: { rotation: [0, Math.PI / 2, 0] },
   },
   blaster: {
     isToon: true,
     file: 'models/blaster/blaster.glb',
     fitAxis: 'z',
     size: 0.95,
-    grip: { position: [0.16, 0.12, 0], rotation: [Math.PI / 2, 0, Math.PI / 2] },
+    grip: { position: [0.12, -0.16, 0], rotation: [0, -Math.PI / 2, 0] },
   },
   // The props and cliffs come in bright turquoise, which would not fit the dark arena.
   rock: {
@@ -282,8 +333,12 @@ export const MODELS: Readonly<Record<ModelId, ModelDefinition>> = {
 };
 
 export const ANIMATION_FADE = 0.15; // Seconds to blend from one clip into the next.
+/** The same for a death, which is over so soon that a longer one would swallow its beginning. */
+export const DEATH_FADE = 0.06; // Seconds.
 /** Share of an attack in which it blends in, and out again at the end. */
 export const ATTACK_FADE = 0.25;
+/** Of a flinch. Hits during one do not start another, or fast weapons would freeze the pose. */
+export const FLINCH_DURATION = 0.35; // Seconds.
 
 /** Models that take longer to load are skipped, so that they never block the game. */
 export const MODEL_LOAD_TIMEOUT = 15; // Seconds.
@@ -297,3 +352,5 @@ export const ANIMATED_ENEMY_DISTANCE = 25; // Units.
 export const ANIMATED_ENEMY_MARGIN = 2; // Units.
 /** Each one costs a draw call and an animation mixer, so only the closest are animated. */
 export const MAX_ANIMATED_ENEMIES = 30;
+/** Falling enemies come on top of those. Any more just disappear, but never a boss. */
+export const MAX_DYING_ENEMIES = 16;

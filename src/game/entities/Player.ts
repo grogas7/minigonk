@@ -115,11 +115,6 @@ export class Player {
       EVOLUTION_FLASH_DURATION,
     );
     this.mesh.position.set(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
-    events.on('projectile:fired', ({ weapon }) => {
-      if (weapon.isSwung) {
-        this.model?.attack(Math.min(ATTACK_DURATION, 1 / this.stats.fireRate));
-      }
-    });
   }
 
   get position(): THREE.Vector3 {
@@ -144,25 +139,36 @@ export class Player {
     return this.stats.maxHp;
   }
 
+  get isDead(): boolean {
+    return this.hp <= 0;
+  }
+
   get weapon(): WeaponDefinition {
     return this.stats.weapon;
   }
 
   takeDamage(amount: number): void {
     // Hits after death must not report it again.
-    if (this.hp <= 0 || this.isShielded) {
+    if (this.isDead || this.isShielded) {
       return;
     }
     const damage = amount * this.stats.damageTaken;
     this.stats.hp = Math.max(0, this.hp - damage);
     this.flash.start();
+    this.model?.flinch();
 
     this.events.emit('damage:dealt', { position: this.position, amount: damage, target: 'player' });
     this.events.emit('player:damaged', this);
     this.events.emit('camera:shake', PLAYER_HIT_SHAKE);
-    if (this.hp === 0) {
+    if (this.isDead) {
       this.events.emit('player:died', this);
     }
+  }
+
+  /** Moves the arms for a shot or a pulse of the weapon. */
+  attack(): void {
+    const duration = Math.min(ATTACK_DURATION, 1 / this.stats.fireRate);
+    this.model?.attack(this.weapon.attack, duration);
   }
 
   heal(amount: number): void {
@@ -270,6 +276,9 @@ export class Player {
   }
 
   private pose(): ModelState {
+    if (this.isDead) {
+      return 'dead';
+    }
     if (this.isDashing) {
       return 'dash';
     }
