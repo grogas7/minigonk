@@ -22,8 +22,19 @@ export type SoundDefinition = {
 };
 
 export type SoundId =
-  | 'shoot'
-  | 'hit'
+  | 'aura_impact'
+  | 'firestaff_fire'
+  | 'firestaff_impact'
+  | 'shuriken_fire'
+  | 'shuriken_impact'
+  | 'shotgun_fire'
+  | 'shotgun_impact'
+  | 'laser_fire'
+  | 'laser_impact'
+  | 'plasma_fire'
+  | 'plasma_impact'
+  | 'dragon_fire'
+  | 'dragon_impact'
   | 'crit'
   | 'enemy_death'
   | 'player_hit'
@@ -50,8 +61,19 @@ export type SoundId =
 
 // The constant sounds of combat are quiet, so that rare, important ones stand out.
 export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
-  shoot: { file: 'sounds/shoot.wav', volume: 0.25, minInterval: 0.05 },
-  hit: { file: 'sounds/hit.wav', volume: 0.25, minInterval: 0.06 },
+  aura_impact: { file: 'sounds/aura_impact.wav', volume: 0.3, minInterval: 0.08 },
+  firestaff_fire: { file: 'sounds/firestaff_fire.wav', volume: 0.3, minInterval: 0.05 },
+  firestaff_impact: { file: 'sounds/firestaff_impact.wav', volume: 0.45, minInterval: 0.06 },
+  shuriken_fire: { file: 'sounds/shuriken_fire.wav', volume: 0.25, minInterval: 0.05 },
+  shuriken_impact: { file: 'sounds/shuriken_impact.wav', volume: 0.25, minInterval: 0.06 },
+  shotgun_fire: { file: 'sounds/shotgun_fire.wav', volume: 0.35, minInterval: 0.05 },
+  shotgun_impact: { file: 'sounds/shotgun_impact.wav', volume: 0.25, minInterval: 0.06 },
+  laser_fire: { file: 'sounds/laser_fire.wav', volume: 0.25, minInterval: 0.05 },
+  laser_impact: { file: 'sounds/laser_impact.wav', volume: 0.2, minInterval: 0.06 },
+  plasma_fire: { file: 'sounds/plasma_fire.wav', volume: 0.22, minInterval: 0.05 },
+  plasma_impact: { file: 'sounds/plasma_impact.wav', volume: 0.22, minInterval: 0.06 },
+  dragon_fire: { file: 'sounds/dragon_fire.wav', volume: 0.38, minInterval: 0.05 },
+  dragon_impact: { file: 'sounds/dragon_impact.wav', volume: 0.28, minInterval: 0.06 },
   // Rings on top of the hit that it belongs to.
   crit: { file: 'sounds/crit.wav', volume: 0.4, minInterval: 0.06 },
   enemy_death: { file: 'sounds/enemy_death.wav', volume: 0.35, minInterval: 0.06 },

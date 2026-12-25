@@ -12,11 +12,6 @@ export class EnemyProjectile {
   speed = 0;
   damage = 0;
 
-  /** Where it hits something, which is where it is. */
-  get hitPoint(): THREE.Vector3 {
-    return this.position;
-  }
-
   /** Prepares a new or pooled projectile for a straight shot at the target. */
   reset(
     attack: RangedAttack,

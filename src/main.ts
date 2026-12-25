@@ -22,6 +22,7 @@ import { streakPitch } from './game/data/streaks';
 import { Arena } from './game/entities/Arena';
 import type { GameEvents } from './game/entities/GameEvents';
 import { Player } from './game/entities/Player';
+import { AuraSystem } from './game/systems/AuraSystem';
 import { BoundarySystem } from './game/systems/BoundarySystem';
 import { CollisionSystem } from './game/systems/CollisionSystem';
 import { EnemyAISystem } from './game/systems/EnemyAISystem';
@@ -29,6 +30,7 @@ import { EnemyProjectileSystem } from './game/systems/EnemyProjectileSystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
 import { EnrageSystem } from './game/systems/EnrageSystem';
 import { FireflySystem } from './game/systems/FireflySystem';
+import { ImpactSystem } from './game/systems/ImpactSystem';
 import { ItemSystem } from './game/systems/ItemSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
 import { OcclusionSystem } from './game/systems/OcclusionSystem';
@@ -94,11 +96,12 @@ const connectRunSounds = (
   events: EventBus<GameEvents>,
   stats: Readonly<Pick<StatsSystem, 'streak'>>,
 ): void => {
-  events.on('projectile:fired', () => audio.play('shoot'));
-  events.on('damage:dealt', ({ target, isBoss, isCrit }) => {
-    // The player's own hits are covered by `player:damaged`.
-    if (target === 'enemy') {
-      audio.play(isBoss ? 'boss_hit' : 'hit');
+  events.on('projectile:fired', ({ weapon }) => audio.play(weapon.fireSound));
+  events.on('weapon:impact', ({ weapon }) => audio.play(weapon.impactSound));
+  events.on('damage:dealt', ({ isBoss, isCrit }) => {
+    // On top of the impact.
+    if (isBoss) {
+      audio.play('boss_hit');
     }
     if (isCrit) {
       audio.play('crit');
@@ -213,10 +216,18 @@ const startRun = (character: CharacterDefinition): void => {
     events,
     arena.terrain,
   );
+  const auraSystem = new AuraSystem(
+    game.scene,
+    player,
+    spawnSystem.enemies,
+    events,
+    arena.terrain,
+  );
   const enemyProjectileSystem = new EnemyProjectileSystem(game.scene, events);
   const enemyAISystem = new EnemyAISystem(spawnSystem.enemies, player, enemyProjectileSystem);
   const skillSystem = new SkillSystem(player, spawnSystem.enemies, enemyAISystem, input, events);
   const particleSystem = new ParticleSystem(game.scene, events);
+  const impactSystem = new ImpactSystem(game.scene, events, arena.terrain);
   const fireflySystem = new FireflySystem(game.scene, player, arena.terrain);
 
   // Created before the other UI, so that the numbers stay below the HUD and the screens.
@@ -266,8 +277,10 @@ const startRun = (character: CharacterDefinition): void => {
       player,
       enemyRenderSystem,
       projectileSystem,
+      auraSystem,
       enemyProjectileSystem,
       particleSystem,
+      impactSystem,
       fireflySystem,
       damageNumbers,
       hud,
@@ -287,11 +300,12 @@ const startRun = (character: CharacterDefinition): void => {
 
   // Order matters: the hit flashes advance (the player's on its own, the enemies' in
   // SpawnSystem) before skills, projectiles and collisions can start new ones, so every flash
-  // is rendered at least once. ParticleSystem comes after all three to show new bursts in
-  // the same frame. SkillSystem comes before EnemyAISystem, so that slowing the enemies down
-  // works at once. BoundarySystem corrects the positions once everyone has moved. The
-  // camera follows the player's final position, and the damage numbers are projected with the
-  // camera's new position. EnemyRenderSystem needs it too, and the final state of the enemies.
+  // is rendered at least once. ParticleSystem and ImpactSystem come after all three to show new
+  // effects in the same frame. SkillSystem comes before EnemyAISystem, so that slowing the
+  // enemies down works at once. BoundarySystem corrects the positions once everyone has moved.
+  // The aura and the camera follow the player's final position, and the damage numbers are
+  // projected with the camera's new position. EnemyRenderSystem needs it too, and the final
+  // state of the enemies.
   // Input is event-driven and polled by its users, so it needs no updater.
   game.addUpdater(player);
   game.addUpdater(statsSystem);
@@ -299,11 +313,14 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(new EnrageSystem(events));
   game.addUpdater(skillSystem);
   game.addUpdater(enemyAISystem);
-  game.addUpdater(new WeaponSystem(player, spawnSystem.enemies, projectileSystem, events));
+  game.addUpdater(
+    new WeaponSystem(player, spawnSystem.enemies, projectileSystem, auraSystem, events),
+  );
   game.addUpdater(projectileSystem);
   game.addUpdater(enemyProjectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
+  game.addUpdater(impactSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events, arena.terrain));
   game.addUpdater(new ItemSystem(game.scene, player, events, arena.terrain, skillSystem));
   game.addUpdater(new MovementSystem(player, input, orbitCamera, events, arena.terrain));
@@ -316,6 +333,7 @@ const startRun = (character: CharacterDefinition): void => {
       arena.terrain,
     ),
   );
+  game.addUpdater(auraSystem);
   game.addUpdater(fireflySystem);
   game.addUpdater(orbitCamera);
   game.addUpdater(

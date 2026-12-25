@@ -118,7 +118,7 @@ export const ITEMS: readonly ItemDefinition[] = [
   {
     id: 'fire-spirit',
     name: 'Ateş Ruhu',
-    description: 'Mermiler %20 ekstra hasar verir',
+    description: 'Silahın %20 ekstra hasar verir',
     rarity: 'epic',
     icon: '🔥',
     apply: (stats) => {

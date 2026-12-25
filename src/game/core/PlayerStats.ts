@@ -1,4 +1,4 @@
-import type { CharacterDefinition, CharacterStats } from '../data/characters';
+import type { CharacterDefinition } from '../data/characters';
 import type { PassiveId, UpgradableStats, UpgradeDefinition } from '../data/upgrades';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import type { WeaponDefinition } from '../data/weapons';
@@ -13,10 +13,10 @@ export class PlayerStats implements UpgradableStats {
   damage: number;
   fireRate: number;
   range: number;
-  projectileSpeed: number;
   moveSpeed: number;
   maxHp: number;
   hp: number;
+  projectileSpeed = 1;
   coinBonusPercent = 0;
   critChance = 0;
   fireDamage = 0;
@@ -24,18 +24,15 @@ export class PlayerStats implements UpgradableStats {
   pickupRange = 1;
   enemySpeed = 1;
 
-  private readonly baseStats: CharacterStats;
   /** How often each passive was taken during the run. Missing ones were never taken. */
   readonly passiveLevels: Partial<Record<PassiveId, number>> = {};
   private readonly evolutions = new Set<string>();
 
   constructor({ baseStats, startingWeapon }: CharacterDefinition) {
-    this.baseStats = baseStats;
     this.weapon = startingWeapon;
-    this.damage = startingWeapon.damage ?? baseStats.damage;
-    this.fireRate = startingWeapon.fireRate ?? baseStats.fireRate;
-    this.range = startingWeapon.range ?? baseStats.range;
-    this.projectileSpeed = startingWeapon.projectileSpeed;
+    this.damage = startingWeapon.damage;
+    this.fireRate = startingWeapon.fireRate;
+    this.range = startingWeapon.range;
     this.moveSpeed = baseStats.moveSpeed;
     this.maxHp = baseStats.maxHp;
     this.hp = baseStats.maxHp;
@@ -43,6 +40,11 @@ export class PlayerStats implements UpgradableStats {
 
   get currentWeaponId(): string {
     return this.weapon.id;
+  }
+
+  /** Of one hit, before the factors of critical hits and explosions. */
+  get hitDamage(): number {
+    return this.damage * (1 + this.fireDamage);
   }
 
   passiveLevel(id: PassiveId): number {
@@ -77,17 +79,11 @@ export class PlayerStats implements UpgradableStats {
 
   /** Replaces the weapon. Upgrades carry over as a ratio to the old weapon's values. */
   equipWeapon(weapon: WeaponDefinition): void {
-    const { baseStats, weapon: previous } = this;
+    const { weapon: previous } = this;
     // Dividing first keeps the values exact when there are no upgrades.
-    this.damage =
-      (this.damage / (previous.damage ?? baseStats.damage)) * (weapon.damage ?? baseStats.damage);
-    this.fireRate =
-      (this.fireRate / (previous.fireRate ?? baseStats.fireRate)) *
-      (weapon.fireRate ?? baseStats.fireRate);
-    this.range =
-      (this.range / (previous.range ?? baseStats.range)) * (weapon.range ?? baseStats.range);
-    this.projectileSpeed =
-      (this.projectileSpeed / previous.projectileSpeed) * weapon.projectileSpeed;
+    this.damage = (this.damage / previous.damage) * weapon.damage;
+    this.fireRate = (this.fireRate / previous.fireRate) * weapon.fireRate;
+    this.range = (this.range / previous.range) * weapon.range;
     this.weapon = weapon;
   }
 }

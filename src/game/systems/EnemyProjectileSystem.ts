@@ -65,7 +65,7 @@ export class EnemyProjectileSystem {
     }
     this.active.splice(index, 1);
     this.pool.push(projectile);
-    this.events.emit('projectile:hit', projectile);
+    this.events.emit('enemy:projectilehit', projectile);
   }
 
   update(dt: number): void {

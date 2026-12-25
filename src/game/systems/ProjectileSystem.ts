@@ -2,10 +2,13 @@ import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
 import type { Terrain } from '../core/Terrain';
-import { CRIT_MULTIPLIER, PROJECTILE_HIT_HEIGHT } from '../data/weapons';
+import { WEAPON_TRAIL_INTERVAL } from '../data/effects';
+import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
+import type { ExplosionDefinition, ProjectileWeapon } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import { Projectile } from '../entities/Projectile';
+import { forEachEnemyWithin, hitEnemy } from './weaponHits';
 
 const MAX_DT = 1 / 30;
 
@@ -33,15 +36,16 @@ export class ProjectileSystem {
     this.terrain = terrain;
   }
 
-  /** Fires one projectile of the equipped weapon, `angle` radians off the target. */
+  /** Fires one projectile, `angle` radians off the target. */
   spawn(
+    weapon: ProjectileWeapon,
     stats: Readonly<PlayerStats>,
     origin: THREE.Vector3,
     target: THREE.Vector3,
     angle: number,
   ): void {
-    const projectile = this.pool.pop() ?? new Projectile(this.terrain);
-    projectile.reset(stats.weapon, stats, origin, target, angle);
+    const projectile = this.pool.pop() ?? new Projectile(weapon, this.terrain);
+    projectile.reset(weapon, stats, origin, target, angle);
     this.active.push(projectile);
     this.scene.add(projectile.mesh);
     this.events.emit('projectile:fired', projectile);
@@ -59,6 +63,7 @@ export class ProjectileSystem {
       projectile.advance(step);
       projectile.remainingRange -= step;
 
+      this.leaveTrail(projectile, clampedDt);
       this.applyHits(projectile, step);
       if (projectile.remainingRange <= 0) {
         this.despawn(projectile);
@@ -72,17 +77,32 @@ export class ProjectileSystem {
     }
   }
 
+  private leaveTrail(projectile: Projectile, dt: number): void {
+    if (!projectile.weapon.trail) {
+      return;
+    }
+    projectile.trailCooldown -= dt;
+    if (projectile.trailCooldown <= 0) {
+      // Assigned, or slow frames would bank particles for later.
+      projectile.trailCooldown = WEAPON_TRAIL_INTERVAL;
+      this.events.emit('weapon:trail', projectile);
+    }
+  }
+
   /** Damages the enemies on the last step's path until the projectile is used up. */
   private applyHits(projectile: Projectile, step: number): void {
+    const { weapon, hitPoint, damage, critChance } = projectile;
     let enemy = this.findFirstHit(projectile, step);
     while (enemy) {
       // The projectile itself may already be past the enemy at the end of the step.
-      projectile.hitPoint
-        .copy(enemy.position)
-        .addScaledVector(projectile.direction, -enemy.radius);
-      this.events.emit('projectile:hit', projectile);
-      const isCrit = Math.random() < projectile.critChance;
-      enemy.takeDamage(projectile.damage * (isCrit ? CRIT_MULTIPLIER : 1), isCrit);
+      hitPoint.copy(enemy.position).addScaledVector(projectile.direction, -enemy.radius);
+      this.events.emit('weapon:impact', { weapon, position: hitPoint });
+      if (weapon.explosion) {
+        this.explode(projectile, weapon.explosion);
+        this.despawn(projectile);
+        return;
+      }
+      hitEnemy(enemy, damage, critChance);
       if (projectile.remainingPierces === 0) {
         this.despawn(projectile);
         return;
@@ -91,6 +111,17 @@ export class ProjectileSystem {
       projectile.hitEnemies.push(enemy);
       enemy = this.findFirstHit(projectile, step);
     }
+  }
+
+  /** Damages everyone around the point of impact, including the enemy that was hit. */
+  private explode(
+    { hitPoint, damage, critChance }: Projectile,
+    { radius, damageMultiplier, shake }: ExplosionDefinition,
+  ): void {
+    this.events.emit('camera:shake', shake);
+    forEachEnemyWithin(this.enemies, hitPoint, radius, (enemy) =>
+      hitEnemy(enemy, damage * damageMultiplier, critChance),
+    );
   }
 
   /**

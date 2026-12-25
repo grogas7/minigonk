@@ -5,13 +5,13 @@ Except for the sounds made for this project, all audio is CC0 1.0
 converted to Ogg Vorbis.
 
 Sci-Fi Sounds, Kenney (https://opengameart.org/content/sci-fi-sounds)
-  shoot         laserSmall_000
-  hit           impactMetal_004
-  boss_hit      impactMetal_001
-  enemy_death   explosionCrunch_000
-  boss_death    explosionCrunch_004
-  boss_spawn    lowFrequency_explosion_000
-  player_hit    laserSmall_004
+  laser_fire      laserSmall_000
+  shotgun_impact  impactMetal_004
+  boss_hit        impactMetal_001
+  enemy_death     explosionCrunch_000
+  boss_death      explosionCrunch_004
+  boss_spawn      lowFrequency_explosion_000
+  player_hit      laserSmall_004
 
 Interface Sounds, Kenney (https://opengameart.org/content/interface-sounds)
   ui_click      click_001
@@ -30,6 +30,17 @@ Determined Pursuit, Emma_MA (https://opengameart.org/content/determined-pursuit-
   background    determined_pursuit_loop
 
 Made for this project from synthesized noise and tones, without any third-party material
+  aura_impact
+  firestaff_fire
+  firestaff_impact
+  shuriken_fire
+  shuriken_impact
+  shotgun_fire
+  laser_impact
+  plasma_fire
+  plasma_impact
+  dragon_fire
+  dragon_impact
   crit
   dash
   evolve

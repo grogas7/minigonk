@@ -3,6 +3,7 @@ import type { CameraShake } from '../data/effects';
 import type { ItemDefinition } from '../data/items';
 import type { SkillDefinition } from '../data/skills';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
+import type { WeaponDefinition } from '../data/weapons';
 import type { Enemy } from './Enemy';
 import type { EnemyProjectile } from './EnemyProjectile';
 import type { Player } from './Player';
@@ -27,9 +28,16 @@ export type GameStats = {
   readonly coins: number;
 };
 
-export type ProjectileFired = Readonly<Pick<Projectile, 'position' | 'color'>>;
+export type ProjectileFired = Readonly<Pick<Projectile, 'position' | 'weapon'>>;
 
-export type ProjectileHit = Readonly<Pick<Projectile, 'hitPoint' | 'color'>>;
+export type EnemyProjectileHit = Readonly<Pick<EnemyProjectile, 'position' | 'color'>>;
+
+/** Something that a weapon of the player does at a place. */
+export type WeaponEffect = {
+  readonly weapon: WeaponDefinition;
+  /** Reused, so copy it to keep it. */
+  readonly position: Readonly<Vector3>;
+};
 
 export type DamageDealt = {
   /** Live position of the target; copy it to keep it. */
@@ -88,6 +96,8 @@ export type GameEvents = {
   'enemy:contacted': EnemyContact;
   'enemy:died': Enemy;
   'enemy:fired': EnemyProjectile;
+  /** On the player, on a hill or at the edge of the arena. */
+  'enemy:projectilehit': EnemyProjectileHit;
   /** The item has already changed the stats. */
   'item:collected': ItemCollected;
   'pickup:collected': PickupCollected;
@@ -104,11 +114,13 @@ export type GameEvents = {
   /** Follows from a level-up, whose choice it replaces. */
   'player:evolve': PlayerEvolution;
   'projectile:fired': ProjectileFired;
-  /** Also of an enemy's projectile, on the player or at the edge of the arena. */
-  'projectile:hit': ProjectileHit;
   /** Replaces the skill that the player had before. */
   'skill:acquired': SkillDefinition;
   'skill:used': SkillUsed;
   'stats:changed': GameStats;
   'streak:reached': StreakReached;
+  /** Once for every enemy that is hit, but only once for a whole explosion. */
+  'weapon:impact': WeaponEffect;
+  /** Repeated by projectiles in flight and by auras, if the weapon has a trail. */
+  'weapon:trail': WeaponEffect;
 };

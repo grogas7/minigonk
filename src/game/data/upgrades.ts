@@ -4,16 +4,17 @@
  */
 export type UpgradableStats = {
   damage: number;
-  fireRate: number; // Shots per second.
-  projectileSpeed: number; // Units per second.
+  fireRate: number; // Shots or pulses per second.
+  /** Factor on the speed of the weapon's projectiles. */
+  projectileSpeed: number;
   moveSpeed: number; // Units per second.
   maxHp: number;
   hp: number;
   /** Extra coins earned. An integer, so that coin totals stay exact. */
   coinBonusPercent: number;
-  /** Of every hit by a projectile, from 0 to 1. */
+  /** Of every hit by the weapon, from 0 to 1. */
   critChance: number;
-  /** Added to the damage of projectiles, as a share of it. */
+  /** Added to the damage of the weapon, as a share of it. */
   fireDamage: number;
   /** Factor on the damage the player takes. */
   damageTaken: number;
@@ -40,6 +41,8 @@ export type UpgradeDefinition = {
   readonly apply?: (stats: UpgradableStats) => void;
   /** Id of the weapon that replaces the current one, see `weapons.ts`. */
   readonly weaponUnlock?: string;
+  /** Not offered with a weapon that fires none. */
+  readonly needsProjectiles?: boolean;
   /** Player level from which the upgrade is offered. Defaults to the start. */
   readonly minLevel?: number;
 };
@@ -55,7 +58,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
     id: 'damage',
     passiveId: 'damage_up',
     name: 'Hasar +%20',
-    description: 'Mermilerin daha fazla hasar verir.',
+    description: 'Silahın daha fazla hasar verir.',
     apply: (stats) => {
       stats.damage *= 1.2;
     },
@@ -64,7 +67,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
     id: 'fire-rate',
     passiveId: 'firerate_up',
     name: 'Atış hızı +%25',
-    description: 'Silahın daha sık ateş eder.',
+    description: 'Silahın daha sık vurur.',
     apply: (stats) => {
       stats.fireRate *= 1.25;
     },
@@ -93,6 +96,7 @@ export const UPGRADES: readonly UpgradeDefinition[] = [
     passiveId: 'projectilespeed_up',
     name: 'Mermi hızı +%30',
     description: 'Mermilerin hedefe daha çabuk ulaşır.',
+    needsProjectiles: true,
     apply: (stats) => {
       stats.projectileSpeed *= 1.3;
     },

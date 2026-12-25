@@ -179,8 +179,11 @@ export class Player {
   }
 
   /** Whether the upgrade can be offered at the current level and with the current weapon. */
-  canTakeUpgrade({ minLevel = 1, weaponUnlock }: UpgradeDefinition): boolean {
+  canTakeUpgrade({ minLevel = 1, weaponUnlock, needsProjectiles }: UpgradeDefinition): boolean {
     if (this.level < minLevel || weaponUnlock === this.stats.currentWeaponId) {
+      return false;
+    }
+    if (needsProjectiles && this.weapon.kind !== 'projectile') {
       return false;
     }
     // Going back to a weapon that has already evolved would be a dead end.

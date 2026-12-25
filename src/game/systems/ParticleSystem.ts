@@ -8,10 +8,10 @@ import {
   DASH_TRAIL_COLOR,
   ENEMY_CONTACT_BURST,
   ENEMY_DEATH_BURST,
+  ENEMY_PROJECTILE_HIT_BURST,
   EVOLUTION_BURST,
   MAX_PARTICLES,
   PARTICLE_LIFETIME,
-  PROJECTILE_HIT_BURST,
 } from '../data/effects';
 import type { ParticleBurst } from '../data/effects';
 import { BOSS } from '../data/enemies';
@@ -20,12 +20,17 @@ import type { GameEvents } from '../entities/GameEvents';
 const MAX_DT = 1 / 30;
 /** Slowest particles of a burst, as a share of its speed. */
 const MIN_SPEED_SHARE = 0.4;
+/** The axis along which particles are stretched. */
+const FORWARD = new THREE.Vector3(0, 0, 1);
 
 type Particle = {
   readonly position: THREE.Vector3;
   readonly velocity: THREE.Vector3;
   readonly color: THREE.Color;
   size: number;
+  stretch: number;
+  gravity: number;
+  lifetime: number;
   timeLeft: number;
 };
 
@@ -38,6 +43,9 @@ export class ParticleSystem {
   private readonly active: Particle[] = [];
   private readonly pool: Particle[] = [];
   private readonly matrix = new THREE.Matrix4();
+  private readonly direction = new THREE.Vector3();
+  private readonly rotation = new THREE.Quaternion();
+  private readonly scale = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, events: EventBus<GameEvents>) {
     this.mesh.count = 0;
@@ -68,8 +76,18 @@ export class ParticleSystem {
     events.on('skill:used', ({ skill, position }) => {
       this.emit(skill.burst, position, skill.color);
     });
-    events.on('projectile:hit', ({ hitPoint, color }) => {
-      this.emit(PROJECTILE_HIT_BURST, hitPoint, color);
+    events.on('enemy:projectilehit', ({ position, color }) => {
+      this.emit(ENEMY_PROJECTILE_HIT_BURST, position, color);
+    });
+    events.on('weapon:impact', ({ weapon, position }) => {
+      for (const burst of weapon.impact.bursts) {
+        this.emit(burst, position, weapon.color);
+      }
+    });
+    events.on('weapon:trail', ({ weapon, position }) => {
+      if (weapon.trail) {
+        this.emit(weapon.trail, position, weapon.color);
+      }
     });
   }
 
@@ -85,6 +103,7 @@ export class ParticleSystem {
       if (particle.timeLeft <= 0) {
         this.removeAt(i);
       } else {
+        particle.velocity.y -= particle.gravity * clampedDt;
         particle.position.addScaledVector(particle.velocity, clampedDt);
       }
     }
@@ -99,6 +118,7 @@ export class ParticleSystem {
 
   private emit(burst: ParticleBurst, origin: Readonly<THREE.Vector3>, color: number): void {
     const { minCount, maxCount, size, speed } = burst;
+    const { lifetime = PARTICLE_LIFETIME, gravity = 0, stretch = 1, glow = 1 } = burst;
     const wanted = minCount + Math.floor(Math.random() * (maxCount - minCount + 1));
     const count = Math.min(wanted, MAX_PARTICLES - this.active.length);
     for (let i = 0; i < count; i++) {
@@ -108,9 +128,12 @@ export class ParticleSystem {
       // Upward only, so no particle disappears into the ground.
       particle.velocity.y = Math.abs(particle.velocity.y);
       particle.velocity.multiplyScalar(speed * THREE.MathUtils.randFloat(MIN_SPEED_SHARE, 1));
-      particle.color.set(color);
+      particle.color.set(burst.color ?? color).multiplyScalar(glow);
       particle.size = size;
-      particle.timeLeft = PARTICLE_LIFETIME;
+      particle.stretch = stretch;
+      particle.gravity = gravity;
+      particle.lifetime = lifetime;
+      particle.timeLeft = lifetime;
       this.active.push(particle);
     }
   }
@@ -134,17 +157,29 @@ export class ParticleSystem {
       return;
     }
     let i = 0;
-    for (const { position, color, size, timeLeft } of this.active) {
-      const scale = size * (timeLeft / PARTICLE_LIFETIME);
-      this.matrix.makeScale(scale, scale, scale).setPosition(position);
-      this.mesh.setMatrixAt(i, this.matrix);
-      this.mesh.setColorAt(i, color);
+    for (const particle of this.active) {
+      this.mesh.setMatrixAt(i, this.placeParticle(particle));
+      this.mesh.setColorAt(i, particle.color);
       i++;
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) {
       this.mesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  private placeParticle(particle: Particle): THREE.Matrix4 {
+    const { position, velocity, size, stretch, lifetime, timeLeft } = particle;
+    const scale = size * (timeLeft / lifetime);
+    if (stretch === 1) {
+      return this.matrix.makeScale(scale, scale, scale).setPosition(position);
+    }
+    this.rotation.setFromUnitVectors(FORWARD, this.direction.copy(velocity).normalize());
+    return this.matrix.compose(
+      position,
+      this.rotation,
+      this.scale.set(scale, scale, scale * stretch),
+    );
   }
 }
 
@@ -154,6 +189,9 @@ function createParticle(): Particle {
     velocity: new THREE.Vector3(),
     color: new THREE.Color(),
     size: 0,
+    stretch: 1,
+    gravity: 0,
+    lifetime: 0,
     timeLeft: 0,
   };
 }

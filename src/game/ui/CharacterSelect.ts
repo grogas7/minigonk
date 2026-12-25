@@ -64,12 +64,15 @@ export class CharacterSelect {
   }
 }
 
-function createStatList({ baseStats }: CharacterDefinition): HTMLDListElement {
+function createStatList({ baseStats, startingWeapon }: CharacterDefinition): HTMLDListElement {
+  const { name, damage, fireRate, range } = startingWeapon;
+  const explosion = startingWeapon.kind === 'projectile' ? startingWeapon.explosion : undefined;
   const rows: readonly (readonly [string, string])[] = [
+    ['Silah', name],
     ['Can', `${baseStats.maxHp}`],
-    ['Hasar', `${baseStats.damage}`],
-    ['Atış hızı', `${baseStats.fireRate}/sn`],
-    ['Menzil', `${baseStats.range} m`],
+    ['Hasar', `${damage * (explosion?.damageMultiplier ?? 1)}`],
+    ['Atış hızı', `${fireRate}/sn`],
+    ['Menzil', `${range} m`],
     ['Hareket hızı', `${baseStats.moveSpeed} m/sn`],
   ];
 

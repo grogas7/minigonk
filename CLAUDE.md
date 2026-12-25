@@ -26,8 +26,8 @@ The flow is `ui/LoadingScreen` (while `AudioManager.preload()` and `AssetLoader.
 `MetaProgress`, `AudioManager`, `CameraSettings`, `AssetLoader` and the `UiEvents` bus are created once; everything else is
 created per run in `startRun()` and must be cleaned up when the run ends: anything that adds
 DOM elements, window listeners or GPU resources needs a `dispose()` called from there.
-`PlayerStats` starts from the character's `baseStats` and `startingWeapon`, and the permanent
-upgrades from `data/metaUpgrades.ts` are applied on top.
+`PlayerStats` starts from the character's `baseStats` (HP and speed) and `startingWeapon` (everything
+else), and the permanent upgrades from `data/metaUpgrades.ts` are applied on top.
 
 Responsibilities of the `src/game/` folders:
 
@@ -56,11 +56,13 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
 | `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props, platforms and ramps, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
 | `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props and landmarks open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
-| `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
-| `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
+| `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; makes an aura pulse instead of firing; also evolves the weapon on level-ups) |
+| `AuraSystem` | Damage and visible field of an aura | Landed (`WeaponSystem` calls `pulse()`; updated after `BoundarySystem`, so that the field does not trail the player; applies damage until `CombatSystem` lands) |
+| `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing and explosions, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
-| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits, evolutions, chests and skills, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, weapon impacts, evolutions, chests and skills, and the trails of dashes and weapons | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
+| `ImpactSystem` | Flashes and shockwaves of weapon impacts | Landed (cosmetic; two `InstancedMesh`, each capped by `MAX_IMPACT_LIGHTS`; shockwaves lie on the slope of the ground) |
 | `FireflySystem` | Glowing specks that drift around the player | Landed (cosmetic; one `InstancedMesh` of `FIREFLIES.count` in `data/effects.ts`; those left behind come back on the other side) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests from `CHESTS`; owns them and counts the items) |
@@ -77,6 +79,22 @@ One file per system in `src/game/systems/`. Update the status as they land.
   the speed also what slows the enemies down.
 - `Enemy.glowColor` and `glowIntensity` set the emissive glow of elites and enraged bosses. All
   instances of an `EnemyBatch` share one glow, so elites have batches of their own.
+
+## Weapons
+
+- `data/weapons.ts` has two kinds. A `projectile` weapon fires at the nearest enemy in `range`. An
+  `aura` hits everyone within `range` with every pulse, `fireRate` times per second, without aiming.
+- Every character starts with a weapon of their own: Aura, Firestaff or Shuriken. No upgrade leads
+  back to these, and they have no evolutions yet.
+- A projectile with an `explosion` ends at the first enemy and deals no damage of its own: everyone
+  within the radius, including that enemy, takes the weapon's damage times `damageMultiplier`.
+- Auras and explosions ignore the height, like the bomb skill. All of them use
+  `forEachEnemyWithin()` in `systems/weaponHits.ts`.
+- To add a weapon, give it an `impact` (`ImpactEffect` in `data/effects.ts`), an `impactSound` and,
+  for projectiles, a `fireSound` of its own. `weapon:impact` triggers both the effect and the sound,
+  once per enemy hit, but only once per explosion. The flashes of pellets that hit together add up.
+- Set `needsProjectiles` for upgrades that do nothing for an aura; they are then not offered.
+- `entities/AuraField` lays the field on the ground and on the player's platform, vertex by vertex.
 
 ## Weapon evolutions
 
@@ -97,7 +115,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Items last for the run, and finding one again adds its effect again. To add one, extend `ITEMS`.
   A new kind of effect needs a field in `UpgradableStats` and `PlayerStats`, and the system that
   reads it.
-- Only hits by projectiles can be critical (`critChance`, `CRIT_MULTIPLIER`) and get `fireDamage`.
+- Every hit by the weapon can be critical (`critChance`, `CRIT_MULTIPLIER`) and gets `fireDamage`,
+  but not those by skills.
   `Player.takeDamage` applies `damageTaken` and the shield.
 - The player has one skill, which a new one replaces, ready at once. Besides the chests, every level
   that is a multiple of `SKILL_LEVEL_INTERVAL` grants one at random, never the one at hand.
@@ -168,7 +187,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - Instances flash through their instance color, which only multiplies: a color channel of exactly
   0 in a model would stay dark. `limitFlash` turns what exceeds white into a glow, or the bloom
   would blind the player.
-- Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`.
+- Projectiles are primitive shapes, chosen by `projectileShape` in `data/weapons.ts`. `LOOKS` in
+  `entities/Projectile` has their geometries and halos.
 - Record the source and license of every model in `public/CREDITS.txt`; CC0 only so far.
 
 ## Arena

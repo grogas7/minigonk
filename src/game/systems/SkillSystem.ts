@@ -7,6 +7,7 @@ import type { Enemy } from '../entities/Enemy';
 import type { GameEvents, SkillStatus } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { EnemyAISystem } from './EnemyAISystem';
+import { forEachEnemyWithin } from './weaponHits';
 
 const MAX_DT = 1 / 30;
 
@@ -74,18 +75,9 @@ export class SkillSystem implements SkillContext, SkillStatus {
   }
 
   damageAround(radius: number, amount: number): void {
-    const { x, z } = this.player.position;
-    // Backwards, because dying enemies leave the list during the loop.
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const enemy = this.enemies[i];
-      if (!enemy) {
-        continue;
-      }
-      const reach = radius + enemy.radius;
-      if (Math.hypot(enemy.position.x - x, enemy.position.z - z) < reach) {
-        enemy.takeDamage(amount);
-      }
-    }
+    forEachEnemyWithin(this.enemies, this.player.position, radius, (enemy) =>
+      enemy.takeDamage(amount),
+    );
   }
 
   heal(amount: number): void {
