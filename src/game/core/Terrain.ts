@@ -3,6 +3,9 @@ import type { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import {
   ARENA_SIZE,
   GROUND_HEIGHT,
+  LANDFORMS,
+  LANDMARK_SIZES,
+  LANDMARKS,
   PLATFORMS,
   RAMP_SLOPE,
   RAMP_WIDTH,
@@ -26,6 +29,11 @@ export type Rect = {
   readonly maxZ: number;
 };
 
+/** Rise per unit along both axes. */
+export type Slope = { readonly x: number; readonly z: number };
+
+const LEVEL: Slope = { x: 0, z: 0 };
+
 /** Points from the platform to the foot of its ramp. */
 type RampDirection = { readonly x: number; readonly z: number };
 
@@ -44,7 +52,7 @@ export type Surface = Rect & {
 };
 
 /** Points checked along the rim of a footprint. */
-const FOOTPRINT_SAMPLES = 12;
+const FOOTPRINT_SAMPLES = 24;
 
 /** The shape of everything the player can stand on. The props are not part of it. */
 export class Terrain {
@@ -57,12 +65,25 @@ export class Terrain {
     return GROUND_HEIGHT + this.hills.at(x, z);
   }
 
-  /** Height at which something this wide stands on a slope without a gap below it. */
-  getLowestHeightAround(x: number, z: number, radius: number): number {
+  /** Of the ground below something this wide. */
+  getSlopeAt(x: number, z: number, radius: number): Slope {
+    return {
+      x: (this.getHeightAt(x + radius, z) - this.getHeightAt(x - radius, z)) / (2 * radius),
+      z: (this.getHeightAt(x, z + radius) - this.getHeightAt(x, z - radius)) / (2 * radius),
+    };
+  }
+
+  /**
+   * Height at which the middle of something this wide stands without a gap below it. It stands
+   * upright, or leans along `slope`.
+   */
+  getLowestHeightAround(x: number, z: number, radius: number, slope: Slope = LEVEL): number {
     let lowest = this.getHeightAt(x, z);
     for (let i = 0; i < FOOTPRINT_SAMPLES; i++) {
       const angle = (i / FOOTPRINT_SAMPLES) * Math.PI * 2;
-      const height = this.getHeightAt(x + Math.cos(angle) * radius, z + Math.sin(angle) * radius);
+      const dx = Math.cos(angle) * radius;
+      const dz = Math.sin(angle) * radius;
+      const height = this.getHeightAt(x + dx, z + dz) - dx * slope.x - dz * slope.z;
       lowest = Math.min(lowest, height);
     }
     return lowest;
@@ -136,7 +157,11 @@ function createHills(surfaces: readonly Surface[]): HeightField {
   const edge = size / 2 - square;
   // The squares at the limit of level ground must be level as a whole, up to their far corners.
   const flatDistance = square * Math.SQRT2;
-  return new HeightField(size, TERRAIN_SEGMENTS, (x, z) => {
+  /** From 0 on level ground to 1 at a distance from it, where the hills have their full height. */
+  const hilliness = (distance: number): number =>
+    MathUtils.smoothstep(distance, flatDistance, flatDistance + TERRAIN_FLAT_MARGIN);
+
+  const hillsAt = (x: number, z: number): number => {
     let distance = Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) - TERRAIN_SPAWN_RADIUS;
     // Level around the platforms, or they and the feet of their ramps would hang in the air.
     for (const surface of surfaces) {
@@ -144,12 +169,39 @@ function createHills(surfaces: readonly Surface[]): HeightField {
     }
     const edgeDistance = edge - Math.max(Math.abs(x), Math.abs(z));
     return (
-      TERRAIN_HEIGHT *
-      MathUtils.smoothstep(distance, flatDistance, flatDistance + TERRAIN_FLAT_MARGIN) *
+      hilliness(distance) *
       MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN) *
-      fractalNoise(noise, x, z)
+      (TERRAIN_HEIGHT * fractalNoise(noise, x, z) + landformsAt(x, z))
     );
+  };
+
+  // Landmarks stand on hills and in valleys, so their level ground keeps the height there.
+  const terraces = LANDMARKS.map(({ kind, x, z }) => ({
+    x,
+    z,
+    radius: LANDMARK_SIZES[kind].levelRadius,
+    height: hillsAt(x, z),
+  })).filter(({ radius }) => radius > 0);
+  return new HeightField(size, TERRAIN_SEGMENTS, (x, z) => {
+    let height = hillsAt(x, z);
+    for (const terrace of terraces) {
+      const distance = Math.hypot(x - terrace.x, z - terrace.z) - terrace.radius;
+      height = MathUtils.lerp(terrace.height, height, hilliness(distance));
+    }
+    return height;
   });
+}
+
+function landformsAt(x: number, z: number): number {
+  let sum = 0;
+  for (const landform of LANDFORMS) {
+    const distance = Math.hypot(
+      (x - landform.x) / landform.radiusX,
+      (z - landform.z) / landform.radiusZ,
+    );
+    sum += landform.height * (1 - MathUtils.smoothstep(distance, 0, 1));
+  }
+  return sum;
 }
 
 /** Fractal Brownian motion: the sum of ever finer and weaker noise, between -1 and 1. */

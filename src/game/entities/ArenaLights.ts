@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_SIZE, GROUND_HEIGHT, TERRAIN_HEIGHT } from '../data/arena';
+import { ARENA_SIZE, GROUND_HEIGHT } from '../data/arena';
 import {
   AMBIENT_COLOR,
   AMBIENT_INTENSITY,
@@ -8,6 +8,7 @@ import {
   SHADOW_CASTER_HEIGHT,
   SHADOW_MAP_SIZE,
   SHADOW_MARGIN,
+  SHADOW_RECEIVER_DEPTH,
   SHADOW_RECEIVER_HEIGHT,
   SKY_LIGHT_COLOR,
   SKY_LIGHT_INTENSITY,
@@ -52,7 +53,7 @@ function fitShadowCamera({ position, shadow }: THREE.DirectionalLight): void {
     .setPosition(position)
     .invert();
   const half = ARENA_SIZE / 2 + SHADOW_MARGIN;
-  const low = GROUND_HEIGHT - TERRAIN_HEIGHT;
+  const low = GROUND_HEIGHT - SHADOW_RECEIVER_DEPTH;
   const receivers = boundsOf(toLight, half, low, SHADOW_RECEIVER_HEIGHT);
   // Taller things cast their shadow into the arena from farther away, toward the sun.
   const reach = half + SHADOW_CASTER_HEIGHT;

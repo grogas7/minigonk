@@ -5,15 +5,15 @@ export const ARENA_SIZE = 150; // Units.
 /** Of level ground, below the platforms and at the player's start. The hills start from it. */
 export const GROUND_HEIGHT = 0; // Units.
 
-/** The hills rise and the hollows sink by up to this much. */
-export const TERRAIN_HEIGHT = 2.5; // Units.
+/** The noise rises and sinks by up to this much; `LANDFORMS` come on top of it. */
+export const TERRAIN_HEIGHT = 2.8; // Units.
 /** Squares along each side of the hilly part of the ground. */
 export const TERRAIN_SEGMENTS = 128;
 /** How far the hills go on behind the edge of the arena. */
 export const TERRAIN_MARGIN = 14; // Units.
 /** Radius of the level ground around the player's start. */
 export const TERRAIN_SPAWN_RADIUS = 8; // Units.
-/** The hills begin over this distance around level ground, which the platforms have too. */
+/** The hills begin over this distance around level ground: the start, platforms and landmarks. */
 export const TERRAIN_FLAT_MARGIN = 10; // Units.
 /** Fractal noise: every octave adds smaller and lower hills to those of the one before. */
 export const TERRAIN_NOISE = {
@@ -25,6 +25,27 @@ export const TERRAIN_NOISE = {
   /** Height of the next octave, as a share of this one's. */
   gain: 0.3,
 };
+
+export type Landform = {
+  readonly x: number;
+  readonly z: number;
+  /** From the middle to the foot. */
+  readonly radiusX: number; // Units.
+  readonly radiusZ: number; // Units.
+  /** Of a hill in the middle; negative for a valley. */
+  readonly height: number; // Units.
+};
+
+/** The large hills and valleys, away from the platforms, which would flatten them. */
+export const LANDFORMS: readonly Landform[] = [
+  { x: 40, z: -16, radiusX: 23, radiusZ: 19, height: 3.6 },
+  { x: 37, z: 32, radiusX: 24, radiusZ: 20, height: 3.2 },
+  { x: -37, z: 6, radiusX: 18, radiusZ: 20, height: 3.2 },
+  { x: 66, z: -28, radiusX: 14, radiusZ: 26, height: -2 },
+  { x: -40, z: 44, radiusX: 28, radiusZ: 15, height: -1.8 },
+];
+/** Above it, no trees grow, and rocks take their place. */
+export const HIGHLAND_HEIGHT = 1.5; // Units.
 
 export type GroundId = 'meadow' | 'grass' | 'sand' | 'stone' | 'rock';
 
@@ -122,72 +143,87 @@ export type CutawaySize = { readonly clear: number; readonly solid: number };
 
 /** Wide, because the camera often is outside the arena, where the cliffs hide half of it. */
 export const CLIFF_CUTAWAY: CutawaySize = { clear: 7.7, solid: 11 };
-/** Just the player, and a long transition, so that a tree in the way can still be seen. */
-export const PROP_CUTAWAY: CutawaySize = { clear: 1.3, solid: 3.2 };
+/**
+ * The player and the enemies right next to them. The long transition keeps the trees in the way
+ * visible, because the player still bumps into them.
+ */
+export const PROP_CUTAWAY: CutawaySize = { clear: 1.8, solid: 4.5 };
+
+/** Landmarks hide more, and the enemies around the player with it. */
+export const LANDMARK_CUTAWAY: CutawaySize = { clear: 2.5, solid: 5 };
+
+export type PropId = Extract<
+  ModelId,
+  'rock' | 'cliffCrag' | 'tree' | 'pine' | 'pillar' | 'bush' | 'pebble' | 'grassTuft'
+>;
 
 export type PropDefinition = {
-  readonly model: ModelId;
-  readonly count: number;
   /** Random factor on the size of the model. */
   readonly minScale: number;
   readonly maxScale: number;
-  /** Kept free of other props, in units at a scale of 1. */
+  /** Kept free of platforms, landmarks and the edge, in units at a scale of 1. */
   readonly footprint: number;
-  /**
-   * What the player and the enemies bump into, at a scale of 1. Without it they pass, and
-   * the prop can stand close to others.
-   */
+  /** What the player and the enemies bump into, at a scale of 1. Without it they pass. */
   readonly collisionRadius?: number;
   /**
    * Of the part that touches the ground, at a scale of 1, if it is wider than `collisionRadius`.
    * Defaults to that, or else to the footprint.
    */
   readonly baseRadius?: number;
-  /** Tall props stay out of the middle, where they would hide the fight. */
-  readonly minCenterDistance?: number;
   /** Whether it can hide the player, and is then cut open around them. */
   readonly isTall?: boolean;
+  /** Leans along the slope it lies on, which would bury half of it otherwise. */
+  readonly isFlat?: boolean;
   /** Of the primitive shape shown when the model is missing. */
   readonly color: number;
+  /** Of the level faces, if they differ from the rest of the model. */
+  readonly topColor?: number;
+  /** Multiplied with the colors of the model. Every copy has one of them. */
+  readonly tints?: readonly number[];
 };
 
-/** Placed in this order, so the ones that need the most space come first. */
-export const PROPS: readonly PropDefinition[] = [
-  {
-    model: 'rock',
-    count: 42,
-    minScale: 0.7,
-    maxScale: 1.4,
+export const PROPS: Readonly<Record<PropId, PropDefinition>> = {
+  rock: {
+    minScale: 0.65,
+    maxScale: 1.5,
     footprint: 1.5,
     collisionRadius: 1.25,
+    baseRadius: 1.5, // Its longer side.
+    isFlat: true,
     color: 0x6b7078,
+    tints: [0xffffff, 0xe4dccb, 0xc6d0d6],
   },
-  {
-    model: 'tree',
-    count: 44,
-    minScale: 0.8,
-    maxScale: 1.2,
+  // As tall as its scale, like the cliffs around the arena.
+  cliffCrag: {
+    minScale: 2,
+    maxScale: 3.4,
+    footprint: 0.45,
+    collisionRadius: 0.42,
+    isTall: true,
+    color: CLIFF_COLOR,
+    topColor: CLIFF_MOSS_COLOR,
+    tints: [0xffffff, 0xe4dccb],
+  },
+  tree: {
+    minScale: 0.9,
+    maxScale: 1.45,
     footprint: 1.2,
     collisionRadius: 0.4,
     baseRadius: 0.7, // Its roots.
-    minCenterDistance: 18,
     isTall: true,
     color: 0x3f6b35,
+    tints: [0xffffff, 0xffe9a8, 0xb4d2b8],
   },
-  {
-    model: 'pine',
-    count: 56,
-    minScale: 0.75,
-    maxScale: 1.3,
+  pine: {
+    minScale: 0.85,
+    maxScale: 1.55,
     footprint: 1.1,
     collisionRadius: 0.4,
-    minCenterDistance: 18,
     isTall: true,
     color: 0x2c5040,
+    tints: [0xffffff, 0xf4ecb0, 0xb8cce0],
   },
-  {
-    model: 'pillar',
-    count: 17,
+  pillar: {
     minScale: 0.9,
     maxScale: 1.1,
     footprint: 0.6,
@@ -195,9 +231,65 @@ export const PROPS: readonly PropDefinition[] = [
     isTall: true,
     color: 0x8a8f98,
   },
-  { model: 'bush', count: 125, minScale: 0.6, maxScale: 1.2, footprint: 0.6, color: 0x47703a },
-  { model: 'pebble', count: 195, minScale: 0.5, maxScale: 1.5, footprint: 0.4, color: 0x6b7078 },
-  { model: 'grassTuft', count: 890, minScale: 0.6, maxScale: 1.4, footprint: 0.3, color: 0x4f7a3a },
+  bush: {
+    minScale: 0.7,
+    maxScale: 1.4,
+    footprint: 0.6,
+    isFlat: true,
+    color: 0x47703a,
+    tints: [0xffffff, 0xffe9a8, 0xb4d2b8],
+  },
+  pebble: { minScale: 0.5, maxScale: 1.5, footprint: 0.4, isFlat: true, color: 0x6b7078 },
+  grassTuft: { minScale: 0.6, maxScale: 1.4, footprint: 0.3, isFlat: true, color: 0x4f7a3a },
+};
+
+export type PropGroup = {
+  /** Every member is one of these at random. Repeat one to make it more likely. */
+  readonly props: readonly PropId[];
+  readonly count: number; // Groups.
+  readonly minSize: number; // Members of a group.
+  readonly maxSize: number;
+  /** Kept free between this group and all others that have a prop in common with it. */
+  readonly separation?: number; // Units.
+  /** Limits for the height of the ground. */
+  readonly minGround?: number; // Units.
+  readonly maxGround?: number; // Units.
+  /** Also grows at the player's start and around the landmarks. */
+  readonly isGroundCover?: boolean;
+};
+
+/** Placed in this order, so the ones that need the most space come first. */
+export const PROP_GROUPS: readonly PropGroup[] = [
+  // The hilltops come first: there is little space on them, and the others fit elsewhere.
+  {
+    props: ['rock', 'rock', 'cliffCrag'],
+    count: 9,
+    minSize: 3,
+    maxSize: 6,
+    separation: 5,
+    minGround: HIGHLAND_HEIGHT,
+  },
+  {
+    props: ['pine', 'pine', 'pine', 'tree'],
+    count: 12,
+    minSize: 8,
+    maxSize: 15,
+    separation: 5,
+    maxGround: HIGHLAND_HEIGHT,
+  },
+  {
+    props: ['tree', 'tree', 'tree', 'pine'],
+    count: 11,
+    minSize: 8,
+    maxSize: 15,
+    separation: 5,
+    maxGround: HIGHLAND_HEIGHT,
+  },
+  { props: ['rock'], count: 9, minSize: 3, maxSize: 6, separation: 5, maxGround: HIGHLAND_HEIGHT },
+  { props: ['pillar'], count: 14, minSize: 1, maxSize: 1, separation: 12 },
+  { props: ['bush'], count: 110, minSize: 1, maxSize: 1, separation: 5 },
+  { props: ['pebble'], count: 220, minSize: 1, maxSize: 1 },
+  { props: ['grassTuft'], count: 1000, minSize: 1, maxSize: 1, isGroundCover: true },
 ];
 
 export type RampSide = 'north' | 'south' | 'east' | 'west';
@@ -240,6 +332,45 @@ export const PLATFORMS: readonly PlatformDefinition[] = [
   { x: 42, z: 59, width: 4, depth: 4, height: 3, ramp: 'north' },
 ];
 
+export type LandmarkKind = 'obelisk' | 'temple' | 'arch' | 'aqueduct' | 'crag';
+
+export type LandmarkDefinition = {
+  readonly kind: LandmarkKind;
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number; // Radians.
+};
+
+/**
+ * Large structures to find one's way by, at least 25 units from the player's start. Level
+ * ground below them has the height that the hills have in the middle.
+ */
+export const LANDMARKS: readonly LandmarkDefinition[] = [
+  { kind: 'obelisk', x: 37, z: 32, yaw: 0.4 },
+  { kind: 'temple', x: -44, z: -28, yaw: 0.9 },
+  { kind: 'arch', x: -40, z: 44, yaw: 1.3 },
+  { kind: 'aqueduct', x: -4, z: -31, yaw: 0.25 },
+  { kind: 'crag', x: 40, z: -16, yaw: 0 },
+  { kind: 'crag', x: -5, z: 46, yaw: 2.4 },
+];
+
+export type LandmarkSize = {
+  /** Of everything that belongs to it. */
+  readonly radius: number; // Units.
+  /** Of the level ground in its middle. The rest stands on the hills as they are. */
+  readonly levelRadius: number; // Units.
+};
+
+export const LANDMARK_SIZES: Readonly<Record<LandmarkKind, LandmarkSize>> = {
+  obelisk: { radius: 6, levelRadius: 2.5 },
+  temple: { radius: 6.5, levelRadius: 6.5 },
+  arch: { radius: 4.5, levelRadius: 4.5 },
+  aqueduct: { radius: 7.5, levelRadius: 7.5 },
+  crag: { radius: 5.5, levelRadius: 0 },
+};
+export const LANDMARK_SEED = 3;
+export const LANDMARK_COLORS = { stone: 0x9b9a92, darkStone: 0x6f7378, moss: 0x55703c };
+
 export const PLATFORM_THICKNESS = 0.45; // Units.
 export const PLATFORM_TEXTURE: GroundId = 'rock';
 /** Multiplied with the texture. */
@@ -263,11 +394,13 @@ export const RAMP_WIDTH = 2; // Units.
 export const RAMP_SLOPE = 0.5; // Units up per unit forward.
 
 /** The same seed always gives the same arena. */
-export const PROP_SEED = 16;
-/** Radius around the player's start without any props. */
-export const PROP_SPAWN_CLEARANCE = 8; // Units.
+export const PROP_SEED = 14;
+/** Radius around the player's start without any props but the ground cover. */
+export const PROP_SPAWN_CLEARANCE = 10; // Units.
+/** Free space around a landmark, for the player to walk around it. */
+export const LANDMARK_CLEARANCE = 3; // Units.
 /**
- * Free space between a prop that blocks the way and other props, platforms or the edge; a boss
- * must fit through.
+ * Free space between a prop that blocks the way and other such props, platforms or the edge. The
+ * widest enemy must fit through, which is not the boss but an elite tank with 2.52 units.
  */
-export const PROP_GAP = 3; // Units.
+export const PROP_GAP = 2.7; // Units.

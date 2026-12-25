@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Slope } from '../core/Terrain';
 import { MODELS } from '../data/models';
 import type { ModelId } from '../data/models';
 
@@ -16,6 +17,10 @@ export type PropPlacement = {
   readonly scale: number;
   /** Factor on the horizontal part of the scale. Defaults to 1. */
   readonly stretch?: number;
+  /** Of the ground that the shape leans along. Stands upright without it. */
+  readonly slope?: Slope;
+  /** Multiplied with the colors of the shape. Defaults to white. */
+  readonly tint?: number;
 };
 
 /** Faces steeper than this, as the vertical part of their normal, are not on top of a shape. */
@@ -59,15 +64,23 @@ export function createPropInstances(
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
   const dummy = new THREE.Object3D();
+  const normal = new THREE.Vector3();
+  const lean = new THREE.Quaternion();
   const color = new THREE.Color();
-  placements.forEach(({ x, y, z, yaw, scale, stretch = 1 }, index) => {
+  placements.forEach((placement, index) => {
+    const { x, y, z, yaw, scale, stretch = 1, slope, tint = 0xffffff } = placement;
     dummy.position.set(x, y, z);
-    dummy.rotation.y = yaw;
+    dummy.rotation.set(0, yaw, 0);
+    if (slope) {
+      normal.set(-slope.x, 1, -slope.z).normalize();
+      dummy.quaternion.premultiply(lean.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, normal));
+    }
     dummy.scale.set(scale * stretch, scale, scale * stretch);
     dummy.updateMatrix();
     mesh.setMatrixAt(index, dummy.matrix);
     // Derived from the random angle, which is as good as another random number.
-    mesh.setColorAt(index, color.setScalar(1 + Math.sin(yaw * 7) * BRIGHTNESS_VARIATION));
+    const brightness = 1 + Math.sin(yaw * 7) * BRIGHTNESS_VARIATION;
+    mesh.setColorAt(index, color.set(tint).multiplyScalar(brightness));
   });
   mesh.castShadow = true;
   mesh.receiveShadow = true;

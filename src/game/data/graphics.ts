@@ -23,8 +23,9 @@ export const AMBIENT_INTENSITY = 0.1;
 
 export const SHADOW_MAP_SIZE = 4096; // Pixels along each side.
 export const SHADOW_BIAS = -0.0005;
-/** Shadows are drawn on everything up to this height, and this far beyond the arena. */
+/** Shadows are drawn on everything between these heights, and this far beyond the arena. */
 export const SHADOW_RECEIVER_HEIGHT = 6; // Units.
+export const SHADOW_RECEIVER_DEPTH = 5; // Units below the level ground, for the valleys.
 export const SHADOW_MARGIN = 3; // Units.
-/** The tallest things that cast a shadow into the arena. */
-export const SHADOW_CASTER_HEIGHT = 16; // Units.
+/** The tallest things that cast a shadow into the arena, on top of the hills. */
+export const SHADOW_CASTER_HEIGHT = 18; // Units.

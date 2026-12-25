@@ -9,9 +9,9 @@ const CUT_FULL = 1.4; // Units toward the camera.
 const OPENING_DISTANCE = 2; // Units.
 
 /**
- * Cuts a round hole around the player into the cliffs and tall props between them and the
- * camera. Done per pixel, because the instances of a mesh cannot fade one by one. Shadows stay
- * complete.
+ * Cuts a round hole around the player into the cliffs, landmarks and tall props between them and
+ * the camera. Done per pixel, because the instances of a mesh cannot fade one by one. Shadows
+ * stay complete.
  */
 export class Cutaway {
   // Shared by the shaders of all materials. The strengths go from 0, without a hole, to 1.
@@ -34,7 +34,7 @@ export class Cutaway {
     this.apply(material, size, this.propStrength);
   }
 
-  /** Only for materials of instanced meshes. Must be called before their first use. */
+  /** Must be called before the first use of the material. */
   private apply(
     material: THREE.Material,
     { clear, solid }: CutawaySize,
@@ -51,7 +51,11 @@ export class Cutaway {
         .replace(
           '#include <worldpos_vertex>',
           `#include <worldpos_vertex>
-          vCutawayPosition = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`,
+          vec4 cutawayLocal = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            cutawayLocal = instanceMatrix * cutawayLocal;
+          #endif
+          vCutawayPosition = (modelMatrix * cutawayLocal).xyz;`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(

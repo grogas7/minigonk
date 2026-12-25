@@ -54,8 +54,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
-| `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
+| `BoundarySystem` | Keeps the player and the enemies inside the arena and outside of props, landmarks, platforms and ramps, and the enemies on the hilly ground | Landed (runs after all movement; clamps to `ARENA_SIZE`, the cliffs are only decoration; ignores height for props and the edge, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the edge and where they hit a hill) |
+| `OcclusionSystem` | Fades platforms between the camera and the player, cuts tall props and landmarks open, and the cliffs while the camera is outside the arena | Landed (runs after the camera) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (shots follow the hills, because the player does not aim; also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
 | `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
@@ -99,7 +99,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - `PCFShadowMap` is the soft one: three.js has removed `PCFSoftShadowMap`.
 - New meshes need `castShadow` and `receiveShadow`. `AssetLoader`, `EnemyBatch` and
   `createPropInstances` set them already.
-- 300 enemies take 8 to 9 ms per frame at 1080p and 12 ms at 4K (GTX 1660 Ti, waiting for the GPU).
+- 300 enemies in the forest take 9 to 10 ms per frame at 1080p (GTX 1660 Ti, waiting for the GPU).
   The bloom is about 1 ms of it, the shadow pass half a millisecond.
 
 ## Models
@@ -135,14 +135,15 @@ One file per system in `src/game/systems/`. Update the status as they land.
 ## Arena
 
 - `entities/Arena` wires the parts of the level: `ArenaGround`, `ArenaCliffs`, `ArenaPlatforms`,
-  `ArenaProps`, `ArenaLights` and `ArenaSky`, which owns `scene.background` and `scene.fog` during
-  a run. Sizes, colors, fog, cliffs and props are in `data/arena.ts`.
+  `ArenaLandmarks`, `ArenaProps`, `ArenaLights` and `ArenaSky`, which owns `scene.background` and
+  `scene.fog` during a run. Sizes, colors, fog, cliffs, landmarks and props are in `data/arena.ts`.
 - The ground is a heightmap of fractal noise, up to `TERRAIN_HEIGHT` up and down; its parameters are
-  in `TERRAIN_NOISE`. `Terrain.getHeightAt()` returns its height, on exactly the triangles that are
+  in `TERRAIN_NOISE`. `LANDFORMS` adds the large hills and valleys. `Terrain.getHeightAt()` returns its height, on exactly the triangles that are
   drawn, so never evaluate the noise anywhere else. It is level around platforms and within
   `TERRAIN_SPAWN_RADIUS` of the player's start.
-- Slopes reach 30 degrees. Steeper ones, from a smaller `hillSize` or a higher `TERRAIN_HEIGHT`, can
-  exceed what `MovementSystem` walks down without leaving the ground (`STEP_HEIGHT`).
+- Slopes reach 40 degrees. Steeper ones, from a smaller `hillSize`, a higher `TERRAIN_HEIGHT` or a
+  narrower landform, can exceed what `MovementSystem` walks down without leaving the ground
+  (`STEP_HEIGHT`).
 - Nothing may assume that the ground is at `GROUND_HEIGHT`. Wide things on a slope stand at
   `Terrain.getLowestHeightAround()`, or their lower side would float.
 - `OrbitCamera` rises where a hill would hide the camera or the player.
@@ -151,17 +152,38 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - The cliffs stand behind the edge: `ArenaCliffs` places every rock so that none of its vertices is
   closer than the row's `setback`. Keep that wider than the boss's limbs reach beyond its hit area.
 - `entities/Cutaway` opens a hole around the player in what hides them, per pixel in the shader,
-  because instances cannot fade one by one: in props with `isTall`, and in the cliffs while the
-  camera is outside the arena. Sizes: `PROP_CUTAWAY` and `CLIFF_CUTAWAY`.
-- To add a prop, add its model to `data/models.ts` and an entry to `PROPS`. Props are placed
-  randomly but from `PROP_SEED`, so the arena is always the same. Keep `PROP_GAP` wider than a
-  boss, or bosses cannot pass. Props without a `collisionRadius` need no gap. Set `baseRadius` if
-  the foot of a model is wider than its `collisionRadius`, or it floats on slopes.
-- The counts in `PROPS` and the list of `PLATFORMS` do not follow `ARENA_SIZE`: adapt them to it.
-- Props and cliffs are drawn through `createPropInstances`, with one draw call per model.
+  because instances cannot fade one by one: in props with `isTall`, in landmarks, and in the cliffs
+  while the camera is outside the arena. Sizes: `PROP_CUTAWAY`, `LANDMARK_CUTAWAY` and
+  `CLIFF_CUTAWAY`.
+- `PROPS` says how each prop looks and `PROP_GROUPS` where it stands: islands of 8 to 15 trees,
+  groups of 3 to 6 rocks, and single ones as groups of 1. `entities/placeProps` spreads them at
+  random but from `PROP_SEED`, so the arena is always the same. No trees grow above
+  `HIGHLAND_HEIGHT`, where rocks take their place.
+- To add a prop, add its model to `data/models.ts` and to `PropId`, an entry to `PROPS`, and a group.
+  Set `baseRadius` if the foot of a model is wider than its `collisionRadius`, or it floats on
+  slopes, and `isFlat` for low ones, or a slope buries them while they still block the way.
+- Keep `PROP_GAP` wider than the widest enemy, an elite tank with 2.52 units, or it cannot pass. It
+  is the free space between everything that blocks the way, also between the parts of a landmark.
+- Only the ground cover (`isGroundCover`) grows within `PROP_SPAWN_CLEARANCE` of the start and
+  `LANDMARK_CLEARANCE` of a landmark.
+- `PROP_GROUPS`, `PLATFORMS`, `LANDFORMS` and `LANDMARKS` do not follow `ARENA_SIZE`: adapt them to
+  it. Groups that find no place are left out silently, so count them after every change.
+- Props, cliffs and the rocks of landmarks are drawn through `createPropInstances`, with one draw
+  call per model.
 - The fog has `HORIZON_COLOR`, which the sky has at the horizon, so the ground has no visible
   edge. `GROUND_RADIUS` and the mountains must stay within the camera's far plane. Additive
   materials need `fog: false`.
+
+## Landmarks
+
+- `LANDMARKS` places them, at least 25 units from the player's start, and `LANDMARK_SIZES` says how
+  much space they take. `Terrain` levels the ground below them within `levelRadius`, at the height
+  that the hills have there. On a steep hill keep that small, or its edge becomes a wall.
+- `entities/ArenaLandmarks` builds them: walls from the stones of `entities/Masonry`, which needs no
+  model files, and the crags from the models of the cliffs. To add a kind, extend `LandmarkKind`,
+  `LANDMARK_SIZES` and `BUILDERS`.
+- They block the way through the same circles as the props (`Site.block`). The player can walk
+  through the arches and between the columns. Projectiles ignore them, like the props.
 
 ## Platforms
 
