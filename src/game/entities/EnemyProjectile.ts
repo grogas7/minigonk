@@ -16,7 +16,7 @@ export class EnemyProjectile {
     return this.position;
   }
 
-  /** Prepares a new or pooled projectile for a shot along the ground plane. */
+  /** Prepares a new or pooled projectile for a straight shot at the target. */
   reset(
     attack: RangedAttack,
     origin: Readonly<THREE.Vector3>,
@@ -24,8 +24,8 @@ export class EnemyProjectile {
   ): void {
     this.speed = attack.projectileSpeed;
     this.damage = attack.projectileDamage;
-    this.direction.subVectors(target, origin).setY(0).normalize();
     // At the height of the player's body, whatever the size of the enemy.
     this.position.copy(origin).setY(PLAYER_START.y);
+    this.direction.subVectors(target, this.position).normalize();
   }
 }

@@ -21,6 +21,7 @@ import { EnemyProjectileSystem } from './game/systems/EnemyProjectileSystem';
 import { EnemyRenderSystem } from './game/systems/EnemyRenderSystem';
 import { EnrageSystem } from './game/systems/EnrageSystem';
 import { MovementSystem } from './game/systems/MovementSystem';
+import { OcclusionSystem } from './game/systems/OcclusionSystem';
 import { ParticleSystem } from './game/systems/ParticleSystem';
 import { PickupSystem } from './game/systems/PickupSystem';
 import { ProjectileSystem } from './game/systems/ProjectileSystem';
@@ -244,11 +245,20 @@ const startRun = (character: CharacterDefinition): void => {
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
   game.addUpdater(particleSystem);
   game.addUpdater(new PickupSystem(game.scene, player, events));
-  game.addUpdater(new MovementSystem(player, input, orbitCamera, events));
+  game.addUpdater(new MovementSystem(player, input, orbitCamera, events, arena.terrain));
   game.addUpdater(
-    new BoundarySystem(player, spawnSystem.enemies, arena.obstacles, enemyProjectileSystem),
+    new BoundarySystem(
+      player,
+      spawnSystem.enemies,
+      arena.obstacles,
+      enemyProjectileSystem,
+      arena.terrain,
+    ),
   );
   game.addUpdater(orbitCamera);
+  game.addUpdater(
+    new OcclusionSystem(orbitCamera.camera, player, arena.terrain, arena.platforms),
+  );
   game.addUpdater(enemyRenderSystem);
   game.addUpdater(damageNumbers);
   game.addUpdater(fpsCounter);

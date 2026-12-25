@@ -20,6 +20,11 @@ export type WeaponDefinition = {
 };
 
 export const PROJECTILE_RADIUS = 0.15;
+/**
+ * Projectiles of both sides hit bodies less than this above or below them. Generous, because
+ * a height is hard to judge from the camera.
+ */
+export const PROJECTILE_HIT_HEIGHT = 1; // Units.
 export const ARROW_LENGTH = 0.45;
 export const BEAM_LENGTH = 1.4;
 export const BEAM_RADIUS = 0.05;

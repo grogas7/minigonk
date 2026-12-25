@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
+import { GROUND_HEIGHT } from '../data/arena';
+import type { PlatformDefinition } from '../data/arena';
 import { BOSS_DEATH_SHAKE, ENEMY_HIT_FLASH_DURATION } from '../data/effects';
 import { BOSS, BOSS_ENRAGE, ELITE_COLOR, ELITE_GLOW } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
+import { MODELS } from '../data/models';
 import type { GameEvents } from './GameEvents';
 
 /** State only: `EnemyRenderSystem` decides how an enemy is drawn. */
@@ -22,8 +25,16 @@ export class Enemy {
   attackCooldown = 0;
   /** Ranged enemies stand still at their distance. Written by EnemyAISystem. */
   isMoving = true;
-  /** Whether a ranged enemy is walking away from the player. Written by EnemyAISystem. */
-  isRetreating = false;
+  /** Where the enemy is heading. Written by EnemyAISystem. */
+  readonly goal = new THREE.Vector3();
+  /** The platform it circles while the player is out of reach. Written by EnemyAISystem. */
+  orbitedPlatform: PlatformDefinition | null = null;
+  /** 1 or -1. BoundarySystem reverses it at the platform's ramp. */
+  orbitDirection = 1;
+  /** Share of its full height while it walks under a platform. Written by BoundarySystem. */
+  duck = 1;
+  /** Y of the surface it stands on. Always the ground, because enemies do not climb. */
+  groundLevel = GROUND_HEIGHT;
   /** Steps a boss has been enraged by. Written by EnrageSystem. */
   enrageLevel = 0;
 
@@ -41,6 +52,11 @@ export class Enemy {
 
   get radius(): number {
     return this.definition.size / 2;
+  }
+
+  /** Of the visible model, which decides what the enemy fits under. */
+  get height(): number {
+    return this.definition.size * MODELS[this.definition.model].size;
   }
 
   get isBoss(): boolean {
@@ -85,12 +101,14 @@ export class Enemy {
     this.contactCooldown = 0;
     this.attackCooldown = definition.ranged?.attackCooldown ?? 0;
     this.isMoving = true;
-    this.isRetreating = false;
+    this.orbitedPlatform = null;
+    this.duck = 1;
+    this.orbitDirection = Math.random() < 0.5 ? 1 : -1;
     this.enrageLevel = 0;
     // A pooled enemy usually died in the middle of a flash.
     this.flashTimeLeft = 0;
-    // Rests on the ground plane.
-    this.position.y = definition.size / 2;
+    this.groundLevel = GROUND_HEIGHT;
+    this.position.y = this.groundLevel + definition.size / 2;
   }
 
   /** Only reports death; removing the enemy is up to the systems. */

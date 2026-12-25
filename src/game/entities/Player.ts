@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
+import { GROUND_HEIGHT } from '../data/arena';
+import type { PlatformDefinition } from '../data/arena';
 import {
   EVOLUTION_FLASH_COLOR,
   EVOLUTION_FLASH_DURATION,
@@ -48,6 +50,10 @@ export class Player {
   isGrounded = true;
   isHovering = false;
   isDashing = false;
+  /** Y of the surface below, on which the player stands or would land. */
+  groundLevel = GROUND_HEIGHT;
+  /** The platform below, also while on its ramp; null above the ground. */
+  platform: PlatformDefinition | null = null;
 
   /** The visible body, which leans and bobs without moving the hit area. */
   private readonly body = new THREE.Group();
@@ -113,7 +119,12 @@ export class Player {
     return this.currentHeading;
   }
 
-  /** Units above the ground. */
+  /** Y of the soles. */
+  get feet(): number {
+    return this.position.y - PLAYER_SIZE / 2;
+  }
+
+  /** Units above the floor of the arena, whether in the air or on a platform. */
   get height(): number {
     return this.position.y - PLAYER_START.y;
   }

@@ -29,7 +29,7 @@ const FIELD_OF_VIEW_TOLERANCE = 0.01;
 /** What the view reacts to besides the target's position. */
 export type TargetMotion = {
   readonly isDashing: boolean;
-  readonly height: number; // Units above the ground.
+  readonly height: number; // Units above the floor of the arena.
 };
 
 export type OrbitCameraOptions = {

@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
+import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import { Projectile } from '../entities/Projectile';
@@ -99,8 +100,11 @@ export class ProjectileSystem {
       const offsetX = dx - direction.x * along;
       const offsetZ = dz - direction.z * along;
       const reach = enemy.radius + projectile.radius;
+      const heightGap =
+        Math.abs(projectile.heightBefore(-along) - enemy.position.y) - enemy.radius;
       if (
         along < firstDistance &&
+        heightGap < PROJECTILE_HIT_HEIGHT &&
         offsetX * offsetX + offsetZ * offsetZ < reach * reach &&
         !hitEnemies.includes(enemy)
       ) {

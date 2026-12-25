@@ -10,6 +10,8 @@ import {
 import type { PropDefinition } from '../data/arena';
 import { MODELS } from '../data/models';
 import { PLAYER_START } from '../data/player';
+import { distanceToRect } from './Terrain';
+import type { Terrain } from './Terrain';
 
 /** Props that find no free place after this many tries are left out. */
 const MAX_PLACEMENT_TRIES = 100;
@@ -36,9 +38,9 @@ export class ArenaProps {
   /** The geometries of the models belong to the AssetLoader. */
   private readonly ownGeometries: THREE.BufferGeometry[] = [];
 
-  constructor(assets: AssetLoader) {
+  constructor(assets: AssetLoader, terrain: Terrain) {
     const obstacles: Obstacle[] = [];
-    for (const [definition, placements] of placeProps()) {
+    for (const [definition, placements] of placeProps(terrain)) {
       this.addMesh(definition, placements, assets);
       const { collisionRadius } = definition;
       if (collisionRadius !== undefined) {
@@ -97,7 +99,7 @@ export class ArenaProps {
   }
 }
 
-function placeProps(): Map<PropDefinition, Placement[]> {
+function placeProps(terrain: Terrain): Map<PropDefinition, Placement[]> {
   // Seeds the generator; the calls without an argument continue its sequence.
   THREE.MathUtils.seededRandom(PROP_SEED);
   const random = (min: number, max: number): number =>
@@ -117,7 +119,7 @@ function placeProps(): Map<PropDefinition, Placement[]> {
         const z = random(-limit, limit);
         const yaw = random(0, Math.PI * 2);
         const placement = { x, z, yaw, scale, footprint };
-        if (isFree(placement, definition, all)) {
+        if (isFree(placement, definition, all, terrain)) {
           all.push(placement);
           placements.push(placement);
           break;
@@ -132,10 +134,14 @@ function isFree(
   { x, z, footprint }: Placement,
   { minCenterDistance = 0 }: PropDefinition,
   others: readonly Placement[],
+  terrain: Terrain,
 ): boolean {
   return (
     Math.hypot(x, z) >= minCenterDistance &&
     Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) >= PROP_SPAWN_CLEARANCE + footprint &&
+    terrain.surfaces.every(
+      (surface) => distanceToRect(surface, x, z) >= footprint + PROP_GAP,
+    ) &&
     others.every(
       (other) => Math.hypot(x - other.x, z - other.z) >= footprint + other.footprint + PROP_GAP,
     )

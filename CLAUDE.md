@@ -48,16 +48,17 @@ One file per system in `src/game/systems/`. Update the status as they land.
 
 | System | Responsibility | Status |
 | --- | --- | --- |
-| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; the ground is flat at `GROUND_HEIGHT`) |
-| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (no separation; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot) |
+| `MovementSystem` | Player movement, jumping, gravity, terrain contact | Landed (relative to the camera's yaw; also dash and hover; stands on the platforms and ramps of `entities/Terrain`; no fall damage) |
+| `EnemyAISystem` | Enemy steering toward the player and separation | Landed (no separation; ranged enemies keep their `attackRange`, back off when the player comes closer, and shoot; the others circle the platform of a player out of reach) |
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (endless waves, timed enemy mixes and growing bosses from `data/waves.ts`, one boss at a time; every regular spawn can be an elite, `MAX_ELITES` at a time) |
 | `EnrageSystem` | Makes a boss that lives too long faster and stronger | Landed (values in `BOSS_ENRAGE`; steps add up on the original values, without a limit) |
 | `EnemyProjectileSystem` | Motion and drawing of the enemies' projectiles | Landed (one `InstancedMesh`, capped by `MAX_ENEMY_PROJECTILES`; `CollisionSystem` and `BoundarySystem` end them) |
 | `EnemyRenderSystem` | Draws the enemies: the closest visible ones animated, the rest as instances | Landed (runs after the camera; limits in `data/models.ts`) |
-| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props | Landed (runs after all movement; ignores height, so nobody can jump over a prop or wall; enemies walk around props, projectiles ignore them; also ends enemy projectiles at the walls) |
+| `BoundarySystem` | Keeps the player and the enemies inside the walls and outside of props, platforms and ramps | Landed (runs after all movement; ignores height for props and walls, so nobody can jump over them; enemies walk around props and ramps and duck under platforms, projectiles ignore all of them; also ends enemy projectiles at the walls) |
+| `OcclusionSystem` | Fades platforms between the camera and the player | Landed (runs after the camera) |
 | `WeaponSystem` | Cooldowns, targeting, automatic firing | Landed (one weapon at a time, `weapon` read from `PlayerStats`; pellets fan out over `spread`; also evolves the weapon on level-ups) |
 | `ProjectileSystem` | Projectile motion and lifetime | Landed (also handles piercing, detects enemy hits and applies damage until `CombatSystem` lands) |
-| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; ignores height, so enemies also hit a jumping player; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
+| `CollisionSystem` | Hit and overlap detection; reports hits, does not apply damage | Landed (enemies and their projectiles against the player; enemies also hit a jumping player, but not one on a platform; emits `enemy:contacted` and applies damage until `CombatSystem` lands) |
 | `CombatSystem` | Damage, knockback, death | Planned |
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, projectile hits and evolutions, and the dash trail | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
@@ -125,6 +126,19 @@ One file per system in `src/game/systems/`. Update the status as they land.
   edge. `FOG_FAR` must stay below the camera's far plane. Additive materials need `fog: false`.
 - The walls have no outer faces on purpose: the camera often is outside the arena and must see
   the player through them.
+
+## Platforms
+
+- `PLATFORMS` in `data/arena.ts` lists them; `ramp` names the side with a ramp. Without one, a
+  platform must be within reach of a jump (1.6 units) from the ground or a neighbor.
+- `entities/Terrain` is their shape, for all height queries; `entities/ArenaPlatforms` draws them.
+- `MovementSystem` sets `groundLevel` and `platform` on `Player`. Use them instead of
+  `GROUND_HEIGHT` for everything that depends on where the player stands.
+- Enemies never leave the ground. They walk under platforms, ducking down to `MIN_ENEMY_DUCK` of
+  their height, and around ramps and platforms that are too low for them. A platform with a ramp
+  must leave room for the boss, or tall enemies get caught in the corner between the two.
+- The player cannot walk under a platform, so XP orbs from there rise through it.
+- Projectiles of both sides hit within `PROJECTILE_HIT_HEIGHT` above or below a body.
 
 ## Audio
 

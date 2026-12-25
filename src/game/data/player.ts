@@ -15,6 +15,14 @@ export const GRAVITY = -20; // Units per second squared.
 /** Upward speed at takeoff, which reaches 1.6 units with the gravity above. */
 export const JUMP_VELOCITY = 8; // Units per second.
 
+/** Edges up to this height are walked over, and caught at the end of a jump. */
+export const STEP_HEIGHT = 0.35; // Units.
+/**
+ * Radius of the player on platforms. Smaller than the hit area, so that nobody seems to stand
+ * in the air beside an edge.
+ */
+export const FOOT_RADIUS = 0.35; // Units.
+
 /** Longest hover; landing ends it early. */
 export const HOVER_DURATION = 0.5; // Seconds.
 export const HOVER_GRAVITY_MULT = 0.3;

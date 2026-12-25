@@ -16,17 +16,21 @@ import {
   WALL_HEIGHT,
   WALL_THICKNESS,
 } from '../data/arena';
+import { ArenaPlatforms } from './ArenaPlatforms';
 import { ArenaProps } from './ArenaProps';
 import type { Obstacle } from './ArenaProps';
+import { Terrain } from './Terrain';
 
 /** Reaches past the end of the fog on all sides, so that its edge is never visible. */
 const GROUND_SIZE = ARENA_SIZE + 4 * FOG_FAR;
 const GRID_HEIGHT = 0.01;
 const SKY_ROWS = 256;
 
-/** The static level: ground, walls, props, sky, fog and lighting. */
+/** The static level: ground, walls, platforms, props, sky, fog and lighting. */
 export class Arena {
   readonly root = new THREE.Group();
+  readonly terrain = new Terrain();
+  readonly platforms: ArenaPlatforms;
 
   private readonly scene: THREE.Scene;
   private readonly props: ArenaProps;
@@ -53,8 +57,15 @@ export class Arena {
     this.grid.position.y = GRID_HEIGHT;
     this.grid.material.transparent = true;
     this.grid.material.opacity = GRID_OPACITY;
-    this.props = new ArenaProps(assets);
-    this.root.add(this.ground, this.grid, this.walls, this.props.root);
+    this.platforms = new ArenaPlatforms(assets, this.terrain);
+    this.props = new ArenaProps(assets, this.terrain);
+    this.root.add(
+      this.ground,
+      this.grid,
+      this.walls,
+      this.platforms.root,
+      this.props.root,
+    );
     this.addLights();
     scene.add(this.root);
   }
@@ -75,6 +86,7 @@ export class Arena {
     this.walls.geometry.dispose();
     this.walls.material.dispose();
     this.grid.dispose();
+    this.platforms.dispose();
     this.props.dispose();
   }
 

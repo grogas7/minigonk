@@ -18,6 +18,8 @@ const GEOMETRIES: Readonly<Record<ProjectileShape, THREE.BufferGeometry>> = {
   beam: new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_LENGTH, 6).rotateX(Math.PI / 2),
 };
 const WHITE = new THREE.Color(0xffffff);
+/** Keeps the descent toward a target straight below finite. */
+const MIN_DISTANCE = 0.01; // Units.
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Projectile {
@@ -54,6 +56,8 @@ export class Projectile {
   private readonly halo: THREE.Mesh;
   /** Units the projectile sinks per unit of flight. */
   private descent = 0;
+  private launchHeight = 0;
+  private travelled = 0;
 
   constructor() {
     this.mesh = new THREE.Mesh(GEOMETRIES.ball, this.material);
@@ -69,7 +73,16 @@ export class Projectile {
   /** Flies on along `direction`, sinking to the height of a shot from the ground. */
   advance(distance: number): void {
     this.position.addScaledVector(this.direction, distance);
-    this.position.y = Math.max(PLAYER_START.y, this.position.y - this.descent * distance);
+    this.travelled += distance;
+    this.position.y = this.heightBefore(0);
+  }
+
+  /** The height it had `distance` units ago. */
+  heightBefore(distance: number): number {
+    return Math.max(
+      PLAYER_START.y,
+      this.launchHeight - this.descent * (this.travelled - distance),
+    );
   }
 
   /**
@@ -104,10 +117,13 @@ export class Projectile {
       weapon.projectileShape === 'ball' ? PROJECTILE_HALO_SCALE : 1.1,
     );
     this.position.copy(origin);
+    this.launchHeight = origin.y;
+    this.travelled = 0;
     this.direction.subVectors(target, origin).setY(0);
     const distance = this.direction.length();
-    // A shot from the air must be down at the target, or it would seem to miss it.
-    this.descent = distance > 0 ? Math.max(0, origin.y - PLAYER_START.y) / distance : 0;
+    // A shot from the air or a platform must be down at the target, or it would seem to miss it.
+    // Straight below there is no distance, but it still has to come down.
+    this.descent = Math.max(0, origin.y - PLAYER_START.y) / Math.max(distance, MIN_DISTANCE);
     this.direction.normalize().applyAxisAngle(UP, angle);
     this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
     this.alive = true;

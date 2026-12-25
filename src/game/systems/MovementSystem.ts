@@ -1,33 +1,39 @@
 import type { EventBus } from '../core/EventBus';
 import type { Input } from '../core/Input';
 import type { OrbitCamera } from '../core/OrbitCamera';
+import { GROUND_HEIGHT, RAMP_SLOPE } from '../data/arena';
 import { DASH_TRAIL_INTERVAL } from '../data/effects';
 import {
   DASH_COOLDOWN,
   DASH_DURATION,
   DASH_SPEED_MULT,
+  FOOT_RADIUS,
   GRAVITY,
   HOVER_DURATION,
   HOVER_GRAVITY_MULT,
   JUMP_VELOCITY,
-  PLAYER_START,
+  PLAYER_SIZE,
+  STEP_HEIGHT,
 } from '../data/player';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
+import { levelAt } from '../entities/Terrain';
+import type { Terrain } from '../entities/Terrain';
 
 const MAX_DT = 1 / 30;
 
-/** Walks, dashes, jumps and hovers the player. Walls and props are up to BoundarySystem. */
+/** Walks, dashes, jumps and hovers the player. Walls, props and the sides of platforms are up to BoundarySystem. */
 export class MovementSystem {
   private readonly player: Player;
   private readonly input: Input;
   private readonly view: Pick<OrbitCamera, 'yaw'>;
   private readonly events: EventBus<GameEvents>;
+  private readonly terrain: Terrain;
   private dashTimeLeft = 0;
   private dashCooldown = 0;
   private trailCooldown = 0;
   private hoverTimeLeft = 0;
-  /** Granted by every jump and used up by its hover. */
+  /** Granted by every jump and fall off an edge, and used up by its hover. */
   private canHover = false;
 
   constructor(
@@ -35,18 +41,20 @@ export class MovementSystem {
     input: Input,
     view: Pick<OrbitCamera, 'yaw'>,
     events: EventBus<GameEvents>,
+    terrain: Terrain,
   ) {
     this.player = player;
     this.input = input;
     this.view = view;
     this.events = events;
+    this.terrain = terrain;
   }
 
   update(dt: number): void {
     // A background tab can report a huge dt; never move that far in one step.
     const step = Math.min(dt, MAX_DT);
-    this.moveHorizontally(step, this.updateDash(step));
-    this.moveVertically(step);
+    const distance = this.moveHorizontally(step, this.updateDash(step));
+    this.moveVertically(step, distance);
   }
 
   /** Returns how much of the step is spent dashing, so that every frame rate dashes equally far. */
@@ -82,7 +90,8 @@ export class MovementSystem {
     return dashStep;
   }
 
-  private moveHorizontally(step: number, dashStep: number): void {
+  /** Returns the distance covered. */
+  private moveHorizontally(step: number, dashStep: number): number {
     const { player } = this;
     const { moveSpeed } = player.stats;
     const dashDistance = moveSpeed * DASH_SPEED_MULT * dashStep;
@@ -93,7 +102,7 @@ export class MovementSystem {
         Math.sin(player.heading) * dashDistance,
         Math.cos(player.heading) * dashDistance,
       );
-      return;
+      return dashDistance;
     }
     const distance = dashDistance + moveSpeed * (step - dashStep);
     // Input "up" points away from the camera, which is -Z at a yaw of 0.
@@ -103,15 +112,27 @@ export class MovementSystem {
       (axis.x * cos - axis.y * sin) * distance,
       (-axis.x * sin - axis.y * cos) * distance,
     );
+    return distance;
   }
 
-  private moveVertically(step: number): void {
+  private moveVertically(step: number, distance: number): void {
     const { player } = this;
+    // The height that a ramp can change by within this step.
+    const climb = player.isGrounded ? distance * RAMP_SLOPE : 0;
+    // Before falling, or a fast fall could skip the surface.
+    this.findGround(player.feet + STEP_HEIGHT, climb);
     if (this.input.consumeJump()) {
       this.jumpOrHover();
     }
     if (player.isGrounded) {
-      return;
+      if (player.feet - player.groundLevel <= STEP_HEIGHT + climb) {
+        this.standOnGround();
+        return;
+      }
+      // Walked off an edge.
+      player.isGrounded = false;
+      player.velocityY = 0;
+      this.canHover = true;
     }
 
     const hoverStep = Math.min(step, this.hoverTimeLeft);
@@ -123,13 +144,29 @@ export class MovementSystem {
     // The mean of both speeds makes the jump equally high at every frame rate.
     player.position.y += ((previousVelocity + player.velocityY) / 2) * step;
 
-    if (player.position.y <= PLAYER_START.y) {
-      player.position.y = PLAYER_START.y;
+    if (player.feet > player.groundLevel) {
+      return;
+    }
+    this.standOnGround();
+    // While rising, a ramp only lifts the player: landing would swallow the jump.
+    if (player.velocityY <= 0) {
       player.velocityY = 0;
       player.isGrounded = true;
       player.isHovering = false;
       this.hoverTimeLeft = 0;
     }
+  }
+
+  private findGround(maxLevel: number, climb: number): void {
+    const { player } = this;
+    const { x, z } = player.position;
+    const surface = this.terrain.findSurface(x, z, FOOT_RADIUS, maxLevel, maxLevel + climb);
+    player.groundLevel = surface ? levelAt(surface, x, z) : GROUND_HEIGHT;
+    player.platform = surface?.platform ?? null;
+  }
+
+  private standOnGround(): void {
+    this.player.position.y = this.player.groundLevel + PLAYER_SIZE / 2;
   }
 
   private jumpOrHover(): void {

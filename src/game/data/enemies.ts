@@ -104,6 +104,26 @@ export const REGULAR_ENEMIES: readonly EnemyDefinition[] = [SLIME, RUNNER, TANK,
 /** How far a ranged enemy lets the distance drift before it starts to walk again. */
 export const ATTACK_RANGE_TOLERANCE = 0.5; // Units.
 
+/** Enemies cannot hit a player who stands more than this above them. */
+export const MELEE_REACH_HEIGHT = 0.75; // Units.
+/** Jumping does not dodge enemies, but a player falling from a platform is out of reach above this. */
+export const AIR_REACH_HEIGHT = 2; // Units.
+/** Enemies walk through the foot of a ramp up to this height, and around the rest of it. */
+export const ENEMY_RAMP_HEIGHT = 0.5; // Units.
+
+/**
+ * Enemies taller than the room under a platform duck to this share of their height at most, and
+ * walk around lower ones. Every platform with a ramp must leave room for the boss: with both
+ * the platform and its ramp in the way, enemies would be caught in the corner between them.
+ */
+export const MIN_ENEMY_DUCK = 0.7;
+export const ENEMY_DUCK_DISTANCE = 0.8; // Units before the platform at which they start to duck.
+
+/** Enemies that cannot reach the player circle the platform at this distance from its corners. */
+export const ORBIT_MARGIN = 0.8; // Units.
+/** How far ahead on the circle they aim. */
+export const ORBIT_LEAD = 0.5; // Radians.
+
 export const ENEMY_PROJECTILE_RADIUS = 0.2; // Units.
 export const ENEMY_PROJECTILE_COLOR = 0xff2a1a;
 /** No enemy shoots while this many projectiles are in the air. */

@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
-import { ENEMY_PROJECTILE_RADIUS } from '../data/enemies';
+import {
+  AIR_REACH_HEIGHT,
+  ENEMY_PROJECTILE_RADIUS,
+  MELEE_REACH_HEIGHT,
+} from '../data/enemies';
+import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
+import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { EnemyProjectileSystem } from './EnemyProjectileSystem';
@@ -47,7 +53,11 @@ export class CollisionSystem {
       const dx = enemy.position.x - this.player.position.x;
       const dz = enemy.position.z - this.player.position.z;
       const reach = enemy.radius + this.player.radius;
-      if (dx * dx + dz * dz >= reach * reach || enemy.contactCooldown > 0) {
+      if (
+        dx * dx + dz * dz >= reach * reach ||
+        enemy.contactCooldown > 0 ||
+        !this.isInMeleeHeight(enemy)
+      ) {
         continue;
       }
       const { contactDamageInterval, color } = enemy.definition;
@@ -64,6 +74,13 @@ export class CollisionSystem {
     }
   }
 
+  private isInMeleeHeight({ groundLevel }: Enemy): boolean {
+    return (
+      this.player.groundLevel - groundLevel <= MELEE_REACH_HEIGHT &&
+      this.player.feet - groundLevel <= AIR_REACH_HEIGHT
+    );
+  }
+
   private hitWithProjectiles(): void {
     const { projectiles } = this.enemyProjectiles;
     const reach = ENEMY_PROJECTILE_RADIUS + this.player.radius;
@@ -76,7 +93,9 @@ export class CollisionSystem {
       // Too slow to skip over the player within a frame, so its path is not checked.
       const dx = projectile.position.x - this.player.position.x;
       const dz = projectile.position.z - this.player.position.z;
-      if (dx * dx + dz * dz < reach * reach) {
+      const heightGap =
+        Math.abs(projectile.position.y - this.player.position.y) - this.player.radius;
+      if (dx * dx + dz * dz < reach * reach && heightGap < PROJECTILE_HIT_HEIGHT) {
         this.enemyProjectiles.despawn(projectile);
         this.player.takeDamage(projectile.damage);
       }

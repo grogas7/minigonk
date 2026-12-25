@@ -1,4 +1,11 @@
-import { ATTACK_RANGE_TOLERANCE } from '../data/enemies';
+import * as THREE from 'three';
+import type { PlatformDefinition } from '../data/arena';
+import {
+  ATTACK_RANGE_TOLERANCE,
+  MELEE_REACH_HEIGHT,
+  ORBIT_LEAD,
+  ORBIT_MARGIN,
+} from '../data/enemies';
 import type { RangedAttack } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
@@ -11,6 +18,8 @@ export class EnemyAISystem {
   private readonly enemies: readonly Enemy[];
   private readonly player: Player;
   private readonly projectiles: EnemyProjectileSystem;
+  /** The middle of the player's body on the surface below, so that jumping does not raise the aim. */
+  private readonly aim = new THREE.Vector3();
 
   constructor(enemies: readonly Enemy[], player: Player, projectiles: EnemyProjectileSystem) {
     this.enemies = enemies;
@@ -20,28 +29,76 @@ export class EnemyAISystem {
 
   update(dt: number): void {
     const clampedDt = Math.min(dt, MAX_DT);
-    const target = this.player.position;
+    const { position, groundLevel, platform, radius } = this.player;
+    this.aim.set(position.x, groundLevel + radius, position.z);
 
     for (const enemy of this.enemies) {
-      const dx = target.x - enemy.position.x;
-      const dz = target.z - enemy.position.z;
-      const distance = Math.hypot(dx, dz);
-      // There is no direction to normalize when both are at the same spot.
-      if (distance === 0) {
-        continue;
-      }
       const { ranged } = enemy.definition;
-      const gap = ranged ? this.gapToRange(enemy, ranged, distance) : distance;
-      // Capped so that a fast enemy cannot overshoot and jitter.
       const maxStep = enemy.speed * clampedDt;
-      const step = Math.max(-maxStep, Math.min(maxStep, gap)) / distance;
-      enemy.position.x += dx * step;
-      enemy.position.z += dz * step;
-      enemy.face(dx, dz);
+      enemy.orbitedPlatform = null;
       if (ranged) {
-        this.attack(enemy, ranged, distance, clampedDt);
+        this.keepRange(enemy, ranged, maxStep);
+        this.attack(enemy, ranged, clampedDt);
+      } else if (platform && groundLevel - enemy.groundLevel > MELEE_REACH_HEIGHT) {
+        this.orbit(enemy, platform, maxStep);
+      } else {
+        enemy.goal.copy(position);
+        this.approachGoal(enemy, maxStep);
       }
     }
+  }
+
+  /** Walks along the ground plane toward the goal. */
+  private approachGoal(enemy: Enemy, maxStep: number): void {
+    const dx = enemy.goal.x - enemy.position.x;
+    const dz = enemy.goal.z - enemy.position.z;
+    const distance = Math.hypot(dx, dz);
+    // There is no direction to normalize when both are at the same spot.
+    if (distance === 0) {
+      return;
+    }
+    // Capped so that a fast enemy cannot overshoot and jitter.
+    const step = Math.min(maxStep, distance) / distance;
+    enemy.position.x += dx * step;
+    enemy.position.z += dz * step;
+    enemy.face(dx, dz);
+  }
+
+  /** Circles the platform of a player out of reach, by following a point ahead on the circle. */
+  private orbit(enemy: Enemy, platform: PlatformDefinition, maxStep: number): void {
+    enemy.orbitedPlatform = platform;
+    const { x, z, width, depth } = platform;
+    const orbitRadius = Math.hypot(width, depth) / 2 + enemy.radius + ORBIT_MARGIN;
+    const angle =
+      Math.atan2(enemy.position.x - x, enemy.position.z - z) + ORBIT_LEAD * enemy.orbitDirection;
+    enemy.goal.set(
+      x + Math.sin(angle) * orbitRadius,
+      enemy.position.y,
+      z + Math.cos(angle) * orbitRadius,
+    );
+    this.approachGoal(enemy, maxStep);
+  }
+
+  private keepRange(enemy: Enemy, ranged: RangedAttack, maxStep: number): void {
+    const { aim } = this;
+    const dx = aim.x - enemy.position.x;
+    const dz = aim.z - enemy.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance === 0) {
+      return;
+    }
+    const gap = this.gapToRange(enemy, ranged, distance);
+    // Straight away from the player if it is too close.
+    const direction = gap < 0 ? -1 : 1;
+    enemy.goal.set(
+      enemy.position.x + dx * direction,
+      enemy.position.y,
+      enemy.position.z + dz * direction,
+    );
+    const step = Math.max(-maxStep, Math.min(maxStep, gap)) / distance;
+    enemy.position.x += dx * step;
+    enemy.position.z += dz * step;
+    enemy.face(dx, dz);
   }
 
   /**
@@ -49,23 +106,24 @@ export class EnemyAISystem {
    * Once in place it stays there until the player has moved a bit, or it would never stand still.
    */
   private gapToRange(enemy: Enemy, { attackRange }: RangedAttack, distance: number): number {
-    const gap = distance - attackRange;
+    // The range includes the height, so the enemy has to come closer to a player above it.
+    const height = this.aim.y - enemy.position.y;
+    const gap = distance - Math.sqrt(Math.max(0, attackRange * attackRange - height * height));
     const tolerance = enemy.isMoving ? 0.01 : ATTACK_RANGE_TOLERANCE;
     enemy.isMoving = Math.abs(gap) > tolerance;
-    enemy.isRetreating = enemy.isMoving && gap < 0;
     return enemy.isMoving ? gap : 0;
   }
 
-  private attack(enemy: Enemy, ranged: RangedAttack, distance: number, dt: number): void {
+  private attack(enemy: Enemy, ranged: RangedAttack, dt: number): void {
     enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
     // The tolerance lets it shoot wherever it may stand still.
     if (
       enemy.attackCooldown > 0 ||
-      distance > ranged.attackRange + ATTACK_RANGE_TOLERANCE
+      enemy.position.distanceTo(this.aim) > ranged.attackRange + ATTACK_RANGE_TOLERANCE
     ) {
       return;
     }
-    this.projectiles.spawn(ranged, enemy.position, this.player.position);
+    this.projectiles.spawn(ranged, enemy.position, this.aim);
     enemy.attackCooldown = ranged.attackCooldown;
   }
 }
