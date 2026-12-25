@@ -75,6 +75,12 @@ export class StatsSystem implements GameStats {
     return true;
   }
 
+  /** Coins that were found instead of earned by a kill. */
+  findCoins(amount: number): void {
+    this.earnCoins(amount);
+    this.events.emit('stats:changed', this);
+  }
+
   private extendStreak(): void {
     this.streak++;
     this.streakTimeLeft = STREAK_TIMEOUT;

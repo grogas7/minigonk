@@ -1,36 +1,36 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Layout } from '../core/createLayout';
 import { createNoise } from '../core/createNoise';
 import type { HeightField } from '../core/HeightField';
 import type { Terrain } from '../core/Terrain';
 import {
-  ARENA_GROUND,
-  GROUND_COLORS,
   GROUND_HEIGHT,
   GROUND_HEIGHT_TINT,
   GROUND_PATCH_SIZE,
   GROUND_PATCH_TINT,
   GROUND_RADIUS,
+  GROUND_SLOPE_TINT,
   GROUNDS,
   TERRAIN_FLAT_MARGIN,
-  TERRAIN_HEIGHT,
-  TERRAIN_NOISE,
 } from '../data/arena';
+import { rockOnSlopes } from './rockOnSlopes';
 
 /** The hilly ground of the arena, and the flat ground around it that ends in the fog. */
 export class ArenaGround {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
-  constructor(assets: AssetLoader, terrain: Terrain) {
-    const { tint, fallbackColor } = GROUNDS[ARENA_GROUND];
-    const map = assets.getGroundTexture(ARENA_GROUND);
+  constructor(assets: AssetLoader, terrain: Terrain, layout: Layout) {
+    const { ground, groundTint } = layout.scenery;
+    const { tint, fallbackColor } = GROUNDS[ground];
+    const map = assets.getGroundTexture(ground);
     const parts = [createHills(terrain.hills), createSurroundings(terrain.hills.size / 2)];
     this.mesh = new THREE.Mesh(
-      paint(mergeGeometries(parts), terrain.hills.size / 2),
+      paint(mergeGeometries(parts), terrain.hills.size / 2, layout),
       new THREE.MeshStandardMaterial({
         map,
-        color: map ? tint : fallbackColor,
+        color: map ? (groundTint ?? tint) : fallbackColor,
         vertexColors: true,
       }),
     );
@@ -39,6 +39,9 @@ export class ArenaGround {
     }
     this.mesh.position.y = GROUND_HEIGHT;
     this.mesh.receiveShadow = true;
+    // Of the cliffs. The ground on the lit side stays out of the shadow map, see `shadowSide`.
+    this.mesh.castShadow = true;
+    rockOnSlopes(this.mesh.material, assets.getGroundTexture('rock'), layout.scenery.rock);
   }
 
   /** The texture belongs to the AssetLoader and stays loaded. */
@@ -74,14 +77,19 @@ function createSurroundings(halfHole: number): THREE.BufferGeometry {
 }
 
 /** Lays the texture over the ground, and colors it by its height and in random patches. */
-function paint(geometry: THREE.BufferGeometry, halfHills: number): THREE.BufferGeometry {
-  const { tileSize } = GROUNDS[ARENA_GROUND];
-  const noise = createNoise(TERRAIN_NOISE.seed + 1);
-  const grass = new THREE.Color(GROUND_COLORS.grass);
-  const plain = new THREE.Color(GROUND_COLORS.plain);
-  const dirt = new THREE.Color(GROUND_COLORS.dirt);
+function paint(
+  geometry: THREE.BufferGeometry,
+  halfHills: number,
+  { seed, scenery: { ground, groundColors, hills } }: Layout,
+): THREE.BufferGeometry {
+  const { tileSize } = GROUNDS[ground];
+  const noise = createNoise(seed + 1);
+  const low = new THREE.Color(groundColors.low);
+  const plain = new THREE.Color(groundColors.plain);
+  const high = new THREE.Color(groundColors.high);
   const color = new THREE.Color();
   const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
   const colors = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++) {
@@ -93,11 +101,14 @@ function paint(geometry: THREE.BufferGeometry, halfHills: number): THREE.BufferG
     const patch =
       noise.noise(x / GROUND_PATCH_SIZE, z / GROUND_PATCH_SIZE) * 0.7 +
       noise.noise((x * 3) / GROUND_PATCH_SIZE, (z * 3) / GROUND_PATCH_SIZE) * 0.3;
+    const { strength, max } = GROUND_HEIGHT_TINT;
+    const slope = Math.min(1, 1 / Math.max(0.5, normal.getY(i)) - 1);
     // The hills level out toward the edge by themselves, but the patches do not.
     const dryness =
-      (position.getY(i) / TERRAIN_HEIGHT) * GROUND_HEIGHT_TINT +
+      Math.min(max, (position.getY(i) / hills.height) * strength) +
+      slope * GROUND_SLOPE_TINT +
       patch * GROUND_PATCH_TINT * THREE.MathUtils.smoothstep(edgeDistance, 0, TERRAIN_FLAT_MARGIN);
-    color.copy(plain).lerp(dryness > 0 ? dirt : grass, Math.min(1, Math.abs(dryness)));
+    color.copy(plain).lerp(dryness > 0 ? high : low, Math.min(1, Math.abs(dryness)));
     color.toArray(colors, i * 3);
   }
   return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));

@@ -15,9 +15,10 @@ export type Updater = { update(dt: number, realDt: number): void };
 
 /**
  * `user`: a screen waits for the player. `tab`: the browser tab is hidden.
- * `pointer`: the camera has lost the mouse.
+ * `pointer`: the camera has lost the mouse. `stage`: the next stage is being built. `choice`: the
+ * player decides about a find.
  */
-export type PauseReason = 'user' | 'tab' | 'pointer';
+export type PauseReason = 'user' | 'tab' | 'pointer' | 'stage' | 'choice';
 
 /** What goes on for a moment after the end of a run. */
 type Finale = {
@@ -124,8 +125,11 @@ export class Game {
     this.finale = null;
     this.time.reset();
     // Whether the tab is hidden does not depend on the run.
-    this.pauseReasons.delete('user');
-    this.pauseReasons.delete('pointer');
+    for (const reason of [...this.pauseReasons]) {
+      if (reason !== 'tab') {
+        this.pauseReasons.delete(reason);
+      }
+    }
   }
 
   private readonly tick = (now: number): void => {

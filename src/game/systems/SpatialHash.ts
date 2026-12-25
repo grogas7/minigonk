@@ -62,6 +62,11 @@ export class SpatialHash<T> {
     }
   }
 
+  clear(): void {
+    this.cells.clear();
+    this.entries.clear();
+  }
+
   /**
    * Replaces the content of `results` with everything that may be within `radius`, and returns
    * it. That includes all items of the cells there, so the caller has to check the distance.

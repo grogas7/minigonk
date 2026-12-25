@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { distanceToRect, levelAt } from '../core/Terrain';
 import type { Terrain } from '../core/Terrain';
 import { AURA_FIELD } from '../data/effects';
 
@@ -7,10 +6,6 @@ const SEGMENTS = 72;
 /** Rings of vertices, as shares of the radius; closer together than the squares of the ground. */
 const RINGS = [0, 0.17, 0.34, 0.5, 0.65, 0.78, 0.89, 1];
 const VERTICES_PER_RING = SEGMENTS + 1;
-/** Platforms up to this far above the player's surface count as the same one. */
-const LEVEL_TOLERANCE = 0.05; // Units.
-/** Of a point; `Terrain.findSurface` finds nothing within a radius of 0. */
-const POINT_RADIUS = 0.001; // Units.
 
 const VERTEX = /* glsl */ `
   // Share of the radius, and the angle in turns.
@@ -50,7 +45,7 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** The visible area of an aura. It lies on the ground, on hills, ramps and platforms alike. */
+/** The visible area of an aura. It follows the hills. */
 export class AuraField {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
@@ -90,14 +85,10 @@ export class AuraField {
     this.mesh.visible = false;
   }
 
-  /**
-   * `level` is the height of the surface that the player stands on or would land on, and `wave`
-   * the progress from one pulse to the next, from 0 to 1.
-   */
+  /** `wave` is the progress from one pulse to the next, from 0 to 1. */
   update(
     dt: number,
     { x, z }: Readonly<THREE.Vector3>,
-    level: number,
     radius: number,
     color: number,
     wave: number,
@@ -106,18 +97,13 @@ export class AuraField {
     this.wave.value = wave;
     this.rotation.value = (this.rotation.value + (AURA_FIELD.spin * dt) / (Math.PI * 2)) % 1;
 
-    const isNearPlatform = this.terrain.surfaces.some(
-      (surface) => distanceToRect(surface, x, z) < radius,
-    );
     let index = 0;
     for (const share of RINGS) {
       for (let i = 0; i < VERTICES_PER_RING; i++) {
         const angle = (i / SEGMENTS) * Math.PI * 2;
         const pointX = x + Math.sin(angle) * share * radius;
         const pointZ = z + Math.cos(angle) * share * radius;
-        const height = isNearPlatform
-          ? this.surfaceHeightAt(pointX, pointZ, level, radius)
-          : this.terrain.getHeightAt(pointX, pointZ);
+        const height = this.terrain.getHeightAt(pointX, pointZ);
         this.positions.setXYZ(index, pointX, height + AURA_FIELD.lift, pointZ);
         index++;
       }
@@ -134,19 +120,6 @@ export class AuraField {
   dispose(): void {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
-  }
-
-  /** Of the ground, or of a platform or ramp that is not above the player's own surface. */
-  private surfaceHeightAt(x: number, z: number, level: number, radius: number): number {
-    const surface = this.terrain.findSurface(
-      x,
-      z,
-      POINT_RADIUS,
-      level + LEVEL_TOLERANCE,
-      // Ramps rise from the player's surface to beyond it.
-      level + radius,
-    );
-    return surface ? levelAt(surface, x, z) : this.terrain.getHeightAt(x, z);
   }
 }
 

@@ -38,9 +38,22 @@ export type SoundId =
   | 'plasma_impact'
   | 'dragon_fire'
   | 'dragon_impact'
+  | 'revolver_fire'
+  | 'bone_fire'
+  | 'bone_impact'
+  | 'lightning'
+  | 'frost_fire'
+  | 'frost_impact'
+  | 'flask_break'
+  | 'mine_drop'
+  | 'mine_blast'
+  | 'tornado_hit'
+  | 'magic_fire'
+  | 'magic_impact'
   | 'crit'
   | 'enemy_death'
   | 'player_hit'
+  | 'poison'
   | 'player_death'
   | 'levelup'
   | 'evolve'
@@ -61,6 +74,27 @@ export type SoundId =
   | 'skill_heal'
   | 'skill_slow'
   | 'skill_shield'
+  | 'portal_open'
+  | 'portal_enter'
+  | 'storm'
+  | 'discover'
+  | 'key'
+  | 'unlock'
+  | 'locked'
+  | 'buff'
+  | 'synergy'
+  | 'extra_blast'
+  | 'enemy_blast'
+  | 'slam'
+  | 'boulder'
+  | 'thunder'
+  | 'boss_windup'
+  | 'boss_charge'
+  | 'summon'
+  | 'dodge'
+  | 'microwave'
+  | 'quest'
+  | 'victory'
   | 'gameover';
 
 // The constant sounds of combat are quiet, so that rare, important ones stand out.
@@ -81,10 +115,23 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   plasma_impact: { file: 'sounds/plasma_impact.wav', volume: 0.22, minInterval: 0.06 },
   dragon_fire: { file: 'sounds/dragon_fire.wav', volume: 0.38, minInterval: 0.05 },
   dragon_impact: { file: 'sounds/dragon_impact.wav', volume: 0.28, minInterval: 0.06 },
+  revolver_fire: { file: 'sounds/revolver_fire.wav', volume: 0.35, minInterval: 0.05 },
+  bone_fire: { file: 'sounds/bone_fire.wav', volume: 0.3, minInterval: 0.06 },
+  bone_impact: { file: 'sounds/bone_impact.wav', volume: 0.3, minInterval: 0.05 },
+  lightning: { file: 'sounds/lightning.wav', volume: 0.35, minInterval: 0.09 },
+  frost_fire: { file: 'sounds/frost_fire.wav', volume: 0.28, minInterval: 0.06 },
+  frost_impact: { file: 'sounds/frost_impact.wav', volume: 0.28, minInterval: 0.06 },
+  flask_break: { file: 'sounds/flask_break.wav', volume: 0.4, minInterval: 0.08 },
+  mine_drop: { file: 'sounds/mine_drop.wav', volume: 0.35, minInterval: 0.08 },
+  mine_blast: { file: 'sounds/mine_blast.wav', volume: 0.45, minInterval: 0.07 },
+  tornado_hit: { file: 'sounds/tornado_hit.wav', volume: 0.22, minInterval: 0.09 },
+  magic_fire: { file: 'sounds/magic_fire.wav', volume: 0.35, minInterval: 0.08 },
+  magic_impact: { file: 'sounds/magic_impact.wav', volume: 0.4, minInterval: 0.08 },
   // Rings on top of the hit that it belongs to.
   crit: { file: 'sounds/crit.wav', volume: 0.4, minInterval: 0.06 },
   enemy_death: { file: 'sounds/enemy_death.wav', volume: 0.35, minInterval: 0.06 },
   player_hit: { file: 'sounds/player_hit.wav', volume: 0.7, minInterval: 0.1 },
+  poison: { file: 'sounds/poison.wav', volume: 0.4, minInterval: 0.1 },
   player_death: { file: 'sounds/player_death.wav', volume: 0.8, minInterval: 0 },
   levelup: { file: 'sounds/levelup.wav', volume: 0.6, minInterval: 0.1 },
   // Starts after the first notes of the level-up it belongs to.
@@ -107,6 +154,30 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
   skill_heal: { file: 'sounds/skill_heal.wav', volume: 0.6, minInterval: 0 },
   skill_slow: { file: 'sounds/skill_slow.wav', volume: 0.7, minInterval: 0 },
   skill_shield: { file: 'sounds/skill_shield.wav', volume: 0.6, minInterval: 0 },
+  // Starts after the first part of the death of the boss, which has made way for it.
+  portal_open: { file: 'sounds/portal_open.wav', volume: 0.7, minInterval: 0, delay: 0.5 },
+  portal_enter: { file: 'sounds/portal_enter.wav', volume: 0.7, minInterval: 0 },
+  storm: { file: 'sounds/storm.wav', volume: 0.6, minInterval: 0 },
+  discover: { file: 'sounds/discover.wav', volume: 0.6, minInterval: 0.2 },
+  key: { file: 'sounds/key.wav', volume: 0.6, minInterval: 0.1 },
+  unlock: { file: 'sounds/unlock.wav', volume: 0.7, minInterval: 0.1 },
+  locked: { file: 'sounds/locked.wav', volume: 0.5, minInterval: 0.3 },
+  buff: { file: 'sounds/buff.wav', volume: 0.6, minInterval: 0.1 },
+  extra_blast: { file: 'sounds/extra_blast.wav', volume: 0.3, minInterval: 0.07 },
+  enemy_blast: { file: 'sounds/enemy_blast.wav', volume: 0.5, minInterval: 0.07 },
+  slam: { file: 'sounds/slam.wav', volume: 0.85, minInterval: 0.1 },
+  boulder: { file: 'sounds/boulder.wav', volume: 0.5, minInterval: 0.07 },
+  thunder: { file: 'sounds/thunder.wav', volume: 0.5, minInterval: 0.08 },
+  boss_windup: { file: 'sounds/boss_windup.wav', volume: 0.5, minInterval: 0.2 },
+  boss_charge: { file: 'sounds/boss_charge.wav', volume: 0.7, minInterval: 0.2 },
+  summon: { file: 'sounds/summon.wav', volume: 0.6, minInterval: 0.2 },
+  // Starts after the chest or the choice that has completed it.
+  synergy: { file: 'sounds/synergy.wav', volume: 0.65, minInterval: 0.1, delay: 0.25 },
+  dodge: { file: 'sounds/dodge.wav', volume: 0.4, minInterval: 0.1 },
+  microwave: { file: 'sounds/microwave.wav', volume: 0.7, minInterval: 0 },
+  // Starts after the kill or the find that has completed it.
+  quest: { file: 'sounds/quest.wav', volume: 0.6, minInterval: 0.2, delay: 0.2 },
+  victory: { file: 'sounds/victory.wav', volume: 0.8, minInterval: 0, delay: 0.6 },
   // Starts once the player's death has been heard.
   gameover: { file: 'sounds/gameover.wav', volume: 0.7, minInterval: 0, delay: 0.45 },
 };

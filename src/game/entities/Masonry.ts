@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SimplexNoise } from 'three/examples/jsm/math/SimplexNoise.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LANDMARK_COLORS } from '../data/arena';
+import type { RockColors } from '../data/scenery';
 
 /** Units from one dent to the next, roughly. */
 const DENT_SIZE = 1.7;
@@ -11,14 +11,11 @@ const DENT_DEPTH = 0.09; // Units.
 const MOSS_NORMAL = 0.7;
 /** Units from one mossy patch to the next, roughly. */
 const MOSS_SIZE = 5;
+/** Brightness of the darkest stones among those with a color of their own. */
+const OWN_COLOR_SHADE = 0.82;
 /** The noise above which moss grows; lower is more of it. */
 const MOSS_LIMIT = -0.1;
 
-const COLORS = {
-  stone: new THREE.Color(LANDMARK_COLORS.stone),
-  darkStone: new THREE.Color(LANDMARK_COLORS.darkStone),
-  moss: new THREE.Color(LANDMARK_COLORS.moss),
-};
 /** Reused for every vertex. */
 const color = new THREE.Color();
 
@@ -39,15 +36,23 @@ export type Stone = {
   readonly yaw?: number;
   /** Tilts the stone around its lower side, toward -X. */
   readonly roll?: number;
+  /** Instead of those of the biome. No moss grows on it. */
+  readonly color?: number;
 };
 
 /** Collects weathered stones, and joins them into one geometry with a flat shade per triangle. */
 export class Masonry {
   private readonly noise: SimplexNoise;
+  private readonly stone: THREE.Color;
+  private readonly darkStone: THREE.Color;
+  private readonly moss: THREE.Color;
   private readonly stones: THREE.BufferGeometry[] = [];
 
-  constructor(noise: SimplexNoise) {
+  constructor(noise: SimplexNoise, { stone, darkStone, cover }: RockColors) {
     this.noise = noise;
+    this.stone = new THREE.Color(stone);
+    this.darkStone = new THREE.Color(darkStone);
+    this.moss = new THREE.Color(cover);
   }
 
   /** `frame` leads from the coordinates of the stone to those of the world. */
@@ -62,7 +67,8 @@ export class Masonry {
     const faceted = geometry.toNonIndexed();
     geometry.dispose();
     faceted.computeVertexNormals();
-    this.stones.push(this.paint(faceted, new THREE.Vector3(x, y, z).applyMatrix4(frame)));
+    const middle = new THREE.Vector3(x, y, z).applyMatrix4(frame);
+    this.stones.push(this.paint(faceted, middle, stone.color));
   }
 
   /** The caller owns the result. */
@@ -95,16 +101,19 @@ export class Masonry {
   private paint(
     geometry: THREE.BufferGeometry,
     { x, y, z }: Readonly<THREE.Vector3>,
+    ownColor: number | undefined,
   ): THREE.BufferGeometry {
     const shade = THREE.MathUtils.seededRandom();
     const isMossy = this.noise.noise3d(x / MOSS_SIZE, y / MOSS_SIZE, z / MOSS_SIZE) > MOSS_LIMIT;
     const normal = geometry.getAttribute('normal');
     const colors = new Float32Array(normal.count * 3);
     for (let i = 0; i < normal.count; i++) {
-      if (isMossy && normal.getY(i) > MOSS_NORMAL) {
-        color.copy(COLORS.moss);
+      if (ownColor !== undefined) {
+        color.set(ownColor).multiplyScalar(OWN_COLOR_SHADE + (1 - OWN_COLOR_SHADE) * shade);
+      } else if (isMossy && normal.getY(i) > MOSS_NORMAL) {
+        color.copy(this.moss);
       } else {
-        color.lerpColors(COLORS.darkStone, COLORS.stone, shade);
+        color.lerpColors(this.darkStone, this.stone, shade);
       }
       color.toArray(colors, i * 3);
     }

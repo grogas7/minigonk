@@ -3,7 +3,7 @@ import type { AssetLoader } from '../core/AssetLoader';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
 import { GROUND_HEIGHT } from '../data/arena';
-import type { PlatformDefinition } from '../data/arena';
+import type { BuffDefinition } from '../data/buffs';
 import {
   EVOLUTION_FLASH_COLOR,
   EVOLUTION_FLASH_DURATION,
@@ -11,9 +11,10 @@ import {
   LEVEL_UP_SHAKE,
   PLAYER_HIT_SHAKE,
 } from '../data/effects';
+import type { Poison } from '../data/enemies';
 import type { ItemDefinition } from '../data/items';
 import type { CharacterDefinition } from '../data/characters';
-import { MODELS, RIGHT_HAND } from '../data/models';
+import { LEFT_HAND, MODELS, RIGHT_HAND } from '../data/models';
 import {
   ATTACK_DURATION,
   DASH_LEAN,
@@ -28,6 +29,8 @@ import {
   PLAYER_SIZE,
   PLAYER_START,
   PLAYER_TURN_SHARPNESS,
+  POISON_FLASH_COLOR,
+  POISON_INTERVAL,
   SHIELD_COLOR,
   SHIELD_OPACITY,
   SHIELD_RADIUS,
@@ -42,6 +45,8 @@ import { AnimatedModel } from './AnimatedModel';
 import type { ModelState } from './AnimatedModel';
 import type { GameEvents } from './GameEvents';
 import { HitFlash } from './HitFlash';
+
+const MAX_DT = 1 / 30;
 
 export class Player {
   /** Centered on the player's hit area. */
@@ -58,24 +63,29 @@ export class Player {
   isDashing = false;
   /** Takes no damage. Written by SkillSystem. */
   isShielded = false;
-  /** Y of the surface below, on which the player stands or would land. */
+  /** Y of the ground below, on which the player stands or would land. */
   groundLevel = GROUND_HEIGHT;
-  /** The platform below, also while on its ramp; null above the ground. */
-  platform: PlatformDefinition | null = null;
 
   /** The visible body, which leans and bobs without moving the hit area. */
   private readonly body = new THREE.Group();
   private readonly model: AnimatedModel | null;
   private readonly assets: AssetLoader;
-  private heldWeapon: THREE.Object3D | null = null;
+  private heldWeapons: readonly THREE.Object3D[] = [];
+  private readonly hasFreeLeftHand: boolean;
   /** Only used without a model. */
   private readonly fallback: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly flash: HitFlash;
+  private readonly poisonFlash: HitFlash;
   private readonly evolutionFlash: HitFlash;
   private readonly events: EventBus<GameEvents>;
+  private readonly isWeaponUnlocked: (weapon: WeaponDefinition) => boolean;
   /** Where the player turns to, as a rotation around Y. */
   private currentHeading = 0;
   private isMoving = false;
+  private poisonDamage = 0; // Per second.
+  private poisonTimeLeft = 0; // Seconds.
+  /** Seconds until it takes HP again. */
+  private poisonCooldown = 0;
   /** Seconds since the hover began. */
   private hoverTime = 0;
   /** Shown under the feet while hovering. */
@@ -87,10 +97,13 @@ export class Player {
     stats: PlayerStats,
     { model, color }: Pick<CharacterDefinition, 'model' | 'color'>,
     assets: AssetLoader,
+    isWeaponUnlocked: (weapon: WeaponDefinition) => boolean,
   ) {
     this.events = events;
+    this.isWeaponUnlocked = isWeaponUnlocked;
     this.stats = stats;
     this.assets = assets;
+    this.hasFreeLeftHand = !MODELS[model].attachments?.some(({ bone }) => bone === LEFT_HAND);
     this.model = AnimatedModel.create(assets, model);
     if (this.model) {
       const { object } = this.model;
@@ -109,12 +122,14 @@ export class Player {
     this.mesh.add(this.body, this.hoverRing, this.shield);
     const materials = this.model?.materials ?? (this.fallback ? [this.fallback.material] : []);
     this.flash = new HitFlash(materials, PLAYER_HIT_COLOR, PLAYER_HIT_FLASH_DURATION);
+    this.poisonFlash = new HitFlash(materials, POISON_FLASH_COLOR, PLAYER_HIT_FLASH_DURATION);
     this.evolutionFlash = new HitFlash(
       materials,
       EVOLUTION_FLASH_COLOR,
       EVOLUTION_FLASH_DURATION,
     );
-    this.mesh.position.set(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
+    this.moveToStart();
+    events.on('stage:entered', this.moveToStart);
   }
 
   get position(): THREE.Vector3 {
@@ -143,8 +158,17 @@ export class Player {
     return this.hp <= 0;
   }
 
-  get weapon(): WeaponDefinition {
-    return this.stats.weapon;
+  get weapons(): readonly WeaponDefinition[] {
+    return this.stats.weapons;
+  }
+
+  /** How many more kinds of items there is room for. */
+  get itemRoom(): number {
+    return Math.max(0, this.stats.itemSlots - this.stats.usedItemSlots);
+  }
+
+  get isPoisoned(): boolean {
+    return this.poisonTimeLeft > 0;
   }
 
   takeDamage(amount: number): void {
@@ -152,29 +176,36 @@ export class Player {
     if (this.isDead || this.isShielded) {
       return;
     }
-    const damage = amount * (1 - this.stats.damageReduction);
-    const hpLost = Math.min(this.hp, damage);
-    this.stats.hp -= hpLost;
+    if (Math.random() < this.stats.dodgeChance) {
+      this.events.emit('player:dodged', this);
+      return;
+    }
     this.flash.start();
     this.model?.flinch();
-
-    this.events.emit('damage:dealt', {
-      position: this.position,
-      amount: damage,
-      hpLost,
-      target: 'player',
-    });
+    this.loseHp(amount);
     this.events.emit('player:damaged', this);
     this.events.emit('camera:shake', PLAYER_HIT_SHAKE);
-    if (this.isDead) {
-      this.events.emit('player:died', this);
-    }
+    this.reportDeath();
   }
 
-  /** Moves the arms for a shot or a pulse of the weapon. */
-  attack(): void {
-    const duration = Math.min(ATTACK_DURATION, 1 / this.stats.fireRate);
-    this.model?.attack(this.weapon.attack, duration);
+  /** Of several poisons, only the strongest one works, and each of them starts the time anew. */
+  poison({ damagePerSecond, duration }: Poison): void {
+    if (this.isDead || this.isShielded) {
+      return;
+    }
+    this.poisonDamage = this.isPoisoned
+      ? Math.max(this.poisonDamage, damagePerSecond)
+      : damagePerSecond;
+    if (!this.isPoisoned) {
+      this.poisonCooldown = POISON_INTERVAL;
+    }
+    this.poisonTimeLeft = duration;
+  }
+
+  /** Moves the arms for a shot or a pulse of a weapon. */
+  attack(weapon: WeaponDefinition): void {
+    const duration = Math.min(ATTACK_DURATION, 1 / this.stats.fireRateOf(weapon));
+    this.model?.attack(weapon.attack, duration);
   }
 
   heal(amount: number): void {
@@ -187,7 +218,7 @@ export class Player {
   }
 
   gainXp(amount: number): void {
-    this.xp += amount;
+    this.xp += amount * this.stats.xpGain;
     // A single large gain can be worth several levels.
     while (this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;
@@ -199,52 +230,80 @@ export class Player {
     this.events.emit('player:xpgained', this);
   }
 
-  /** Whether the upgrade can be offered at the current level and with the current weapon. */
+  /** Whether the upgrade can be offered at the current level and with the current weapons. */
   canTakeUpgrade(upgrade: UpgradeDefinition): boolean {
     const { stats } = this;
     switch (upgrade.kind) {
       case 'tome':
         return (
           stats.tomeLevel(upgrade.id) < upgrade.maxLevel &&
-          (!upgrade.needsProjectiles || this.weapon.kind === 'projectile')
+          (!upgrade.needsProjectiles || stats.weapons.some(({ kind }) => kind !== 'aura'))
         );
       case 'weapon':
         return (
           this.level >= upgrade.minLevel &&
-          upgrade.weapon !== stats.currentWeaponId &&
-          // Going back to a weapon that has already evolved would be a dead end.
-          !WEAPON_EVOLUTIONS.some(
-            (evolution) =>
-              evolution.baseWeapon === upgrade.weapon && stats.hasEvolved(evolution),
-          )
+          this.canUseWeapon(weaponById(upgrade.weapon))
         );
       case 'bonus':
         return true;
     }
   }
 
+  /**
+   * Whether a weapon can be offered: not one that is there already or still locked. Going back to
+   * one that has evolved would be a dead end.
+   */
+  canUseWeapon(weapon: WeaponDefinition): boolean {
+    return (
+      this.isWeaponUnlocked(weapon) &&
+      !this.stats.weapons.includes(weapon) &&
+      !WEAPON_EVOLUTIONS.some(
+        (evolution) => evolution.baseWeapon === weapon.id && this.stats.hasEvolved(evolution),
+      )
+    );
+  }
+
+  /** In a free slot, or in place of the weapon in the last one. */
+  takeWeapon(weapon: WeaponDefinition): void {
+    this.change((stats) => stats.addWeapon(weapon));
+    this.holdWeapon();
+  }
+
   applyUpgrade(upgrade: UpgradeDefinition): void {
-    this.stats.applyUpgrade(upgrade);
+    this.change((stats) => stats.applyUpgrade(upgrade));
     if (upgrade.kind === 'weapon') {
       this.holdWeapon();
     }
-    this.events.emit('player:upgraded', this);
     if (upgrade.kind === 'tome') {
       const level = this.stats.tomeLevel(upgrade.id);
       this.events.emit('tome:learned', { tome: upgrade, level });
     }
   }
 
-  applyItem({ apply }: ItemDefinition): void {
-    apply(this.stats);
-    this.events.emit('player:upgraded', this);
+  addItem(item: ItemDefinition): void {
+    this.change((stats) => stats.addItem(item));
+  }
+
+  /** With all of its copies. */
+  removeItem(item: ItemDefinition): void {
+    this.change((stats) => stats.removeItem(item));
+  }
+
+  /** Quests can change what the player starts with, even in the middle of a run. */
+  refresh(): void {
+    this.change((stats) => stats.refresh());
+  }
+
+  setBuff(buff: BuffDefinition, isActive: boolean): void {
+    this.change((stats) => stats.setBuff(buff, isActive));
   }
 
   evolveWeapon(evolution: EvolutionDefinition): void {
-    this.stats.evolve(evolution, weaponById(evolution.evolvedWeapon));
+    this.change((stats) => stats.evolve(evolution));
     this.holdWeapon();
     this.evolutionFlash.start();
-    const { position, weapon } = this;
+    const { position } = this;
+    const weapon = weaponById(evolution.evolvedWeapon);
     this.events.emit('player:evolve', { evolution, position, weapon });
     this.events.emit('camera:shake', EVOLUTION_SHAKE);
   }
@@ -270,9 +329,11 @@ export class Player {
     this.shield.material.dispose();
   }
 
-  /** Advances the hit flash, the pose and the turn toward the heading. */
+  /** Advances the poison, the hit flash, the pose and the turn toward the heading. */
   update(dt: number): void {
+    this.updatePoison(Math.min(dt, MAX_DT));
     this.evolutionFlash.update(dt);
+    this.poisonFlash.update(dt);
     this.flash.update(dt);
     this.model?.play(this.pose());
     this.model?.update(dt);
@@ -285,17 +346,82 @@ export class Player {
     rotation.y += turn * (1 - Math.exp(-PLAYER_TURN_SHARPNESS * dt));
   }
 
-  /** Puts the model of the current weapon into the hand. */
+  /** Changes the stats, and reports what follows from that. */
+  private change(apply: (stats: PlayerStats) => void): void {
+    const before = this.stats.synergies;
+    apply(this.stats);
+    const after = this.stats.synergies;
+    this.events.emit('player:upgraded', this);
+    for (const synergy of before.filter((candidate) => !after.includes(candidate))) {
+      this.events.emit('synergy:ended', synergy);
+    }
+    for (const synergy of after.filter((candidate) => !before.includes(candidate))) {
+      this.events.emit('synergy:activated', synergy);
+    }
+  }
+
+  /** Every stage begins in the middle of its arena, on level ground. */
+  private readonly moveToStart = (): void => {
+    this.mesh.position.set(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
+    this.groundLevel = GROUND_HEIGHT;
+    this.velocityY = 0;
+    this.isGrounded = true;
+    this.poisonTimeLeft = 0;
+  };
+
+  /** Without everything that belongs to a hit, because it happens again and again. */
+  private updatePoison(dt: number): void {
+    if (!this.isPoisoned || this.isDead) {
+      return;
+    }
+    this.poisonTimeLeft = Math.max(0, this.poisonTimeLeft - dt);
+    this.poisonCooldown -= dt;
+    if (this.poisonCooldown > 0 || this.isShielded) {
+      return;
+    }
+    this.poisonCooldown += POISON_INTERVAL;
+    this.poisonFlash.start();
+    this.loseHp(this.poisonDamage * POISON_INTERVAL);
+    this.events.emit('player:poisoned', this);
+    this.reportDeath();
+  }
+
+  private loseHp(amount: number): void {
+    const damage = amount * (1 - this.stats.damageReduction);
+    const hpLost = Math.min(this.hp, damage);
+    this.stats.hp -= hpLost;
+    this.events.emit('damage:dealt', {
+      position: this.position,
+      amount: damage,
+      hpLost,
+      target: 'player',
+      kind: 'normal',
+    });
+  }
+
+  private reportDeath(): void {
+    if (this.isDead) {
+      this.events.emit('player:died', this);
+    }
+  }
+
+  /** Puts the models of the weapons into the hands. Whoever carries a shield only shows one. */
   private holdWeapon(): void {
-    this.heldWeapon?.removeFromParent();
-    const weapon = this.assets.get(this.weapon.model);
-    if (weapon) {
-      const { position = [0, 0, 0], rotation = [0, 0, 0] } = MODELS[this.weapon.model].grip ?? {};
+    for (const weapon of this.heldWeapons) {
+      weapon.removeFromParent();
+    }
+    this.heldWeapons = this.weapons.flatMap(({ model }, slot) => {
+      const hand = [RIGHT_HAND, this.hasFreeLeftHand ? LEFT_HAND : null][slot];
+      const weapon = hand ? this.assets.get(model) : null;
+      if (!hand || !weapon) {
+        return [];
+      }
+      const { position = [0, 0, 0], rotation = [0, 0, 0] } = MODELS[model].grip ?? {};
       weapon.position.set(...position);
       weapon.rotation.set(...rotation);
-      this.model?.object.getObjectByName(RIGHT_HAND)?.add(weapon);
-    }
-    this.heldWeapon = weapon;
+      this.model?.object.getObjectByName(hand)?.add(weapon);
+      return [weapon];
+    });
   }
 
   private pose(): ModelState {

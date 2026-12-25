@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { OUTLINE_NORMAL } from './inkOutline';
 import { ToonMaterial } from './ToonMaterial';
 
+/** Brightness of glowing materials, which only have their color per vertex here. */
+const GLOW_GAIN = 3;
+
 /**
  * Freezes a model into a single geometry without bones, with its colors per vertex, so that
  * a crowd can be drawn as instances. Shows the first frame of `clip`, or the bind pose
@@ -41,10 +44,7 @@ function bakeMesh(mesh: THREE.Mesh): THREE.BufferGeometry {
     ? source.getAttribute(OUTLINE_NORMAL)
     : null;
   const [material] = [mesh.material].flat();
-  const tint =
-    material instanceof THREE.MeshStandardMaterial || material instanceof ToonMaterial
-      ? material.color
-      : new THREE.Color(0xffffff);
+  const tint = colorOf(material);
 
   const { count } = sourcePositions;
   const positions = new Float32Array(count * 3);
@@ -95,4 +95,13 @@ function bakeMesh(mesh: THREE.Mesh): THREE.BufferGeometry {
   // Always indexed, because geometries can only be merged if all or none are.
   baked.setIndex(source.index ? source.index.clone() : Array.from({ length: count }, (_, i) => i));
   return baked;
+}
+
+function colorOf(material: THREE.Material | undefined): THREE.Color {
+  if (material instanceof THREE.MeshStandardMaterial) {
+    const { color, emissive } = material;
+    const isGlowing = emissive.r + emissive.g + emissive.b > 0;
+    return isGlowing ? emissive.clone().multiplyScalar(GLOW_GAIN) : color;
+  }
+  return material instanceof ToonMaterial ? material.color : new THREE.Color(0xffffff);
 }

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
 import type { EventBus } from '../core/EventBus';
-import { BOSS, eliteOf, REGULAR_ENEMIES } from '../data/enemies';
+import { enemiesOf, regularEnemiesOf } from '../data/biomes';
+import type { StageDefinition } from '../data/biomes';
+import { eliteOf } from '../data/enemies';
 import type { EnemyDefinition } from '../data/enemies';
 import {
   ANIMATED_ENEMY_DISTANCE,
@@ -54,19 +56,24 @@ export class EnemyRenderSystem {
     enemies: readonly Enemy[],
     assets: AssetLoader,
     events: EventBus<GameEvents>,
+    { biome }: StageDefinition,
   ) {
     this.scene = scene;
     this.camera = camera;
     this.enemies = enemies;
     this.assets = assets;
     // Prepared now, because baking and compiling them mid-run would cause a hitch.
-    this.batchOf(BOSS);
-    for (const definition of REGULAR_ENEMIES) {
+    for (const definition of enemiesOf(biome)) {
       this.batchOf(definition);
+    }
+    for (const definition of regularEnemiesOf(biome)) {
       this.batchOf(eliteOf(definition));
     }
     events.on('enemy:died', this.letFall);
     events.on('enemy:spent', this.letFall);
+    events.on('stage:entered', () => {
+      this.updateDying(Infinity);
+    });
   }
 
   update(dt: number): void {

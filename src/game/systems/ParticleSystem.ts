@@ -4,6 +4,7 @@ import {
   BOSS_DEATH_BURST,
   CHEST_BURST,
   CHEST_BURST_COLOR,
+  CHEST_GLINT,
   DASH_TRAIL_BURST,
   DASH_TRAIL_COLOR,
   ENEMY_CONTACT_BURST,
@@ -12,9 +13,13 @@ import {
   EVOLUTION_BURST,
   MAX_PARTICLES,
   PARTICLE_LIFETIME,
+  PORTAL_BURST,
+  PORTAL_COLOR,
+  PORTAL_SPARKS,
+  STRUCTURE_BURST,
+  ZONE_BURST,
 } from '../data/effects';
 import type { ParticleBurst } from '../data/effects';
-import { BOSS } from '../data/enemies';
 import type { GameEvents } from '../entities/GameEvents';
 
 const MAX_DT = 1 / 30;
@@ -56,11 +61,22 @@ export class ParticleSystem {
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
 
-    events.on('enemy:died', ({ position, definition }) => {
-      // Later bosses are scaled copies of the definition, but keep its id.
-      const burst = definition.id === BOSS.id ? BOSS_DEATH_BURST : ENEMY_DEATH_BURST;
-      this.emit(burst, position, definition.color);
+    events.on('enemy:died', ({ position, definition, isBoss }) => {
+      this.emit(isBoss ? BOSS_DEATH_BURST : ENEMY_DEATH_BURST, position, definition.color);
     });
+    events.on('structure:used', ({ structure: { trigger, color }, position }) => {
+      // Not for what repeats all the time.
+      if (trigger.kind !== 'rest') {
+        this.emit(STRUCTURE_BURST, position, color);
+      }
+    });
+    events.on('portal:opened', ({ position }) => {
+      this.emit(PORTAL_BURST, position, PORTAL_COLOR);
+    });
+    events.on('portal:sparked', ({ position }) => {
+      this.emit(PORTAL_SPARKS, position, PORTAL_COLOR);
+    });
+    events.on('stage:entered', this.clear);
     events.on('enemy:contacted', ({ position, color }) => {
       this.emit(ENEMY_CONTACT_BURST, position, color);
     });
@@ -73,6 +89,9 @@ export class ParticleSystem {
     events.on('chest:opened', ({ position }) => {
       this.emit(CHEST_BURST, position, CHEST_BURST_COLOR);
     });
+    events.on('chest:glinted', ({ position }) => {
+      this.emit(CHEST_GLINT, position, CHEST_BURST_COLOR);
+    });
     events.on('skill:used', ({ skill, position }) => {
       this.emit(skill.burst, position, skill.color);
     });
@@ -83,6 +102,14 @@ export class ParticleSystem {
       for (const burst of weapon.impact.bursts) {
         this.emit(burst, position, weapon.color, scale);
       }
+    });
+    events.on('blast:caused', ({ effect, position, color, scale }) => {
+      for (const burst of effect.bursts) {
+        this.emit(burst, position, color, scale);
+      }
+    });
+    events.on('zone:bubbled', ({ weapon, position }) => {
+      this.emit(ZONE_BURST, position, weapon.color);
     });
     events.on('weapon:trail', ({ weapon, position, scale }) => {
       if (weapon.trail) {
@@ -115,6 +142,12 @@ export class ParticleSystem {
     this.geometry.dispose();
     this.material.dispose();
   }
+
+  private readonly clear = (): void => {
+    this.pool.push(...this.active);
+    this.active.length = 0;
+    this.mesh.count = 0;
+  };
 
   private emit(
     burst: ParticleBurst,

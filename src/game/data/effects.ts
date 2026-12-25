@@ -239,6 +239,203 @@ export const DRAGON_IMPACT: ImpactEffect = {
   // Weak, because the flashes of all pellets add up.
   flash: { radius: 0.8, duration: 0.16, glow: 0.4 },
 };
+/** A puff of gold. */
+export const REVOLVER_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 3, maxCount: 4, size: 0.07, speed: 8, lifetime: 0.22, stretch: 6, glow: 3 },
+  ],
+  flash: { radius: 0.5, duration: 0.09, glow: 1.8 },
+};
+
+/** Splinters of bone. */
+export const BONE_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 4, maxCount: 5, size: 0.14, speed: 5.5, lifetime: 0.4, gravity: 18, color: 0xf1e8d2 },
+  ],
+};
+
+/** Flakes that sink slowly. */
+export const FROST_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 4, maxCount: 6, size: 0.11, speed: 3, lifetime: 0.7, gravity: 3, glow: 1.8 },
+  ],
+  shockwave: { radius: 0.9, duration: 0.2, glow: 1.3 },
+};
+export const FROST_TRAIL: ParticleBurst = {
+  minCount: 1,
+  maxCount: 1,
+  size: 0.12,
+  speed: 0.6,
+  lifetime: 0.4,
+  gravity: 1.5,
+  glow: 1.8,
+};
+/** A cloud of frost, as large as the blast of the `BLIZZARD_WAND` in `weapons.ts`. */
+export const BLIZZARD_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 12, maxCount: 15, size: 0.17, speed: 7, lifetime: 0.7, gravity: 4, glow: 2 },
+    { minCount: 4, maxCount: 5, size: 0.5, speed: 3.5, lifetime: 0.6, color: 0xbfe8ff },
+  ],
+  flash: { radius: 1.8, duration: 0.22, glow: 1.1 },
+  shockwave: { radius: 2.4, duration: 0.32, glow: 1.8 },
+};
+
+/** Where lightning strikes. */
+export const LIGHTNING_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 4, maxCount: 5, size: 0.06, speed: 10, lifetime: 0.2, stretch: 7, glow: 3.5 },
+  ],
+  flash: { radius: 0.8, duration: 0.12, glow: 1.5 },
+};
+
+/** Broken glass and a splash. */
+export const FLASK_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 7, maxCount: 9, size: 0.17, speed: 5, lifetime: 0.5, gravity: 14, glow: 1.4 },
+    { minCount: 3, maxCount: 4, size: 0.08, speed: 7, lifetime: 0.35, gravity: 16, color: 0xe8fff0 },
+  ],
+  shockwave: { radius: 2, duration: 0.3, glow: 1 },
+};
+
+export const MINE_IMPACT: ImpactEffect = {
+  bursts: [
+    {
+      minCount: 12,
+      maxCount: 15,
+      size: 0.08,
+      speed: 12,
+      lifetime: 0.5,
+      gravity: 20,
+      stretch: 5,
+      glow: 4,
+      color: 0xffb347,
+    },
+    { minCount: 7, maxCount: 9, size: 0.45, speed: 5, lifetime: 0.4, gravity: -4, glow: 1.6 },
+    { minCount: 4, maxCount: 5, size: 0.55, speed: 3.5, lifetime: 0.8, color: 0x5c5048 },
+  ],
+  flash: { radius: 2.2, duration: 0.24, glow: 2.2 },
+  shockwave: { radius: 2.6, duration: 0.32, glow: 2 },
+};
+
+/** Dust that the whirl throws up. */
+export const TORNADO_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 2, maxCount: 3, size: 0.16, speed: 4.5, lifetime: 0.4, gravity: -6, glow: 1.2 },
+  ],
+};
+
+export const MAGIC_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 7, maxCount: 9, size: 0.13, speed: 6, lifetime: 0.45, gravity: -3, glow: 2.4 },
+  ],
+  flash: { radius: 1.4, duration: 0.2, glow: 1.5 },
+  shockwave: { radius: 1.8, duration: 0.26, glow: 1.6 },
+};
+export const MAGIC_TRAIL: ParticleBurst = {
+  minCount: 1,
+  maxCount: 2,
+  size: 0.14,
+  speed: 0.7,
+  lifetime: 0.4,
+  glow: 2.4,
+};
+/** Of blasts that come as an extra to a hit. */
+export const EXTRA_BLAST_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 6, maxCount: 8, size: 0.24, speed: 6, lifetime: 0.35, gravity: 6, glow: 2.2 },
+  ],
+  flash: { radius: 1.5, duration: 0.18, glow: 1.6 },
+};
+export const EXTRA_BLAST_COLOR = 0xff7a3d;
+export const MINE_SHAKE: CameraShake = { intensity: 0.12, duration: 0.14 };
+
+/** Dust and stones all over the area of the slam of a golem, see `hazards.ts`. */
+export const SLAM_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 26, maxCount: 32, size: 0.55, speed: 13, lifetime: 0.75, gravity: 9, color: 0x8a7a64 },
+    { minCount: 14, maxCount: 18, size: 0.24, speed: 11, lifetime: 0.7, gravity: 24, color: 0x6b6259 },
+  ],
+  flash: { radius: 3, duration: 0.2, glow: 0.9 },
+  shockwave: { radius: 8.4, duration: 0.5, glow: 2 },
+};
+export const SMALL_SLAM_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 14, maxCount: 18, size: 0.42, speed: 8.5, lifetime: 0.6, gravity: 9, color: 0x8a7a64 },
+    { minCount: 7, maxCount: 9, size: 0.18, speed: 8, lifetime: 0.6, gravity: 22, glow: 1.6 },
+  ],
+  flash: { radius: 1.8, duration: 0.18, glow: 1 },
+  shockwave: { radius: 4.9, duration: 0.4, glow: 1.9 },
+};
+export const BOULDER_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 6, maxCount: 8, size: 0.34, speed: 5.5, lifetime: 0.55, gravity: 6, color: 0x8a7a64 },
+    { minCount: 6, maxCount: 8, size: 0.22, speed: 8, lifetime: 0.6, gravity: 24 },
+  ],
+  shockwave: { radius: 2.5, duration: 0.28, glow: 1.2 },
+};
+export const BOLT_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 8, maxCount: 10, size: 0.07, speed: 12, lifetime: 0.3, gravity: 12, stretch: 6, glow: 4 },
+  ],
+  flash: { radius: 1.8, duration: 0.16, glow: 2 },
+  shockwave: { radius: 2.2, duration: 0.24, glow: 1.8 },
+};
+/** Earth that something breaks through from below. */
+export const ROOT_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 8, maxCount: 10, size: 0.3, speed: 6.5, lifetime: 0.55, gravity: 16, color: 0x6b4a2e },
+    { minCount: 5, maxCount: 7, size: 0.2, speed: 7, lifetime: 0.6, gravity: 14 },
+  ],
+  shockwave: { radius: 2.3, duration: 0.26, glow: 1.2 },
+};
+export const SOUL_FIRE_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 10, maxCount: 12, size: 0.36, speed: 4.5, lifetime: 0.55, gravity: -8, glow: 2 },
+  ],
+  flash: { radius: 1.7, duration: 0.22, glow: 1.4 },
+  shockwave: { radius: 2.3, duration: 0.28, glow: 1.5 },
+};
+/** Of the enemies that blow up. */
+export const BURST_IMPACT: ImpactEffect = {
+  bursts: [
+    { minCount: 8, maxCount: 10, size: 0.42, speed: 5.5, lifetime: 0.4, gravity: -3, glow: 1.7 },
+    { minCount: 6, maxCount: 8, size: 0.08, speed: 11, lifetime: 0.45, gravity: 18, stretch: 5, glow: 3.5 },
+  ],
+  flash: { radius: 2.2, duration: 0.2, glow: 1.6 },
+  shockwave: { radius: 2.9, duration: 0.3, glow: 1.6 },
+};
+
+/** Bolts between those that lightning hits. */
+export const LIGHTNING_ARC = {
+  duration: 0.16, // Seconds.
+  width: 0.09, // Units.
+  /** Units from one bend to the next, roughly, and how far each of them leaves the line. */
+  bendDistance: 0.7,
+  bendWidth: 0.32,
+  glow: 3.2,
+};
+/** Straight pieces of all bolts that are visible at a time. */
+export const MAX_ARC_SEGMENTS = 320;
+
+/** Of the tints on enemies that a weapon has slowed down or poisoned. */
+export const SLOWED_TINT = 0x7fc4ff;
+export const POISONED_TINT = 0x8fe070;
+/** Of the numbers of the damage by poison. */
+export const POISON_NUMBER_COLOR = '#9bf07a';
+
+/** Of the puddles that weapons leave behind. */
+export const ZONE_LOOK = { rimOpacity: 0.55, fillOpacity: 0.2 };
+/** Bubbles that rise from them. */
+export const ZONE_BURST: ParticleBurst = {
+  minCount: 1,
+  maxCount: 1,
+  size: 0.2,
+  speed: 0.7,
+  lifetime: 0.7,
+  gravity: -2.4,
+  glow: 1.4,
+};
+
 /** Further flashes and shockwaves are left out while this many of the same kind are visible. */
 export const MAX_IMPACT_LIGHTS = 64;
 
@@ -258,16 +455,68 @@ export const AURA_FIELD = {
 
 export const CHEST_BURST: ParticleBurst = { minCount: 40, maxCount: 48, size: 0.3, speed: 7 };
 export const CHEST_BURST_COLOR = 0xffd24a;
+/** Rises from a closed chest once the player is this close. */
+export const CHEST_GLINT: ParticleBurst = {
+  minCount: 2,
+  maxCount: 3,
+  size: 0.13,
+  speed: 1.5,
+  lifetime: 1,
+  gravity: -1.2,
+  glow: 2.6,
+};
+export const CHEST_GLINT_DISTANCE = 20; // Units.
+export const CHEST_GLINT_INTERVAL = 0.35; // Seconds.
 export const SKILL_BURST: ParticleBurst = { minCount: 36, maxCount: 44, size: 0.3, speed: 8 };
 /** The fastest particles reach the edge of the explosion, 8 units away, as they disappear. */
 export const BOMB_BURST: ParticleBurst = { minCount: 90, maxCount: 100, size: 0.6, speed: 16 };
 export const BOMB_SHAKE: CameraShake = { intensity: 0.45, duration: 0.35 };
 
+/** The way to the next stage. */
+export const PORTAL_COLOR = 0x8f6bff;
+export const PORTAL_BURST: ParticleBurst = {
+  minCount: 70,
+  maxCount: 80,
+  size: 0.34,
+  speed: 10,
+  lifetime: 0.9,
+  glow: 2.4,
+};
+/** Rise from the ring for as long as it is open. */
+export const PORTAL_SPARKS: ParticleBurst = {
+  minCount: 1,
+  maxCount: 2,
+  size: 0.17,
+  speed: 1.3,
+  lifetime: 0.9,
+  gravity: -2.5,
+  glow: 2.6,
+};
+export const PORTAL_SPARK_INTERVAL = 0.035; // Seconds.
+
+/** Circles on the ground around structures and dangers, see `entities/GroundDiscs`. */
+export const GROUND_DISC = {
+  /** Above the ground, which its triangles do not follow exactly. */
+  lift: 0.1, // Units.
+  rimWidth: 0.13, // Units.
+};
+/** Around a structure that waits for the player. Fainter from afar. */
+export const STRUCTURE_RING = { opacity: 0.75, visibleDistance: 24 }; // Units.
+/** Fills the circle while the player charges a structure. */
+export const STRUCTURE_FILL_OPACITY = 0.3;
+export const STRUCTURE_BURST: ParticleBurst = {
+  minCount: 34,
+  maxCount: 42,
+  size: 0.26,
+  speed: 7,
+  lifetime: 0.8,
+  glow: 2.2,
+};
+
 /** The glowing specks around the player. */
 export const FIREFLIES = {
   count: 18,
   radius: 0.05, // Units.
-  color: 0xffd36a,
   /** Factor on the color, which makes them glow in the bloom. */
   glow: 5,
   /** They stay within this distance of the player along both axes. */

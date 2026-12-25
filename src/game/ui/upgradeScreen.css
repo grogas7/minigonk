@@ -48,6 +48,15 @@
   gap: calc(6 * var(--px));
 }
 
+/* For more of them than fit below each other. */
+.window--pairs {
+  --width: 480;
+}
+
+.offers--pairs {
+  grid-template-columns: 1fr 1fr;
+}
+
 /* A row: the kind and the icon, the name with its details, and what stands in the corner. */
 .offer {
   display: grid;
@@ -72,6 +81,12 @@
 .offer--evolution {
   --accent: var(--gold);
   --tint: #2c2504;
+}
+
+/* By its rarity, instead of its kind. */
+.offer--colored {
+  --accent: var(--rarity);
+  --tint: color-mix(in srgb, var(--rarity) 16%, var(--ink));
 }
 
 .offers--banishing .offer {
@@ -102,6 +117,16 @@
   margin-right: calc(50 * var(--px));
 }
 
+.offers--pairs .offer {
+  min-height: calc(58 * var(--px));
+}
+
+/* There, only the number of copies is in the corner. */
+.offers--pairs .card__name {
+  margin-right: calc(16 * var(--px));
+  font-size: var(--size-text);
+}
+
 .offer__small-print {
   color: var(--text-dim);
   font-size: var(--size-small);
@@ -122,6 +147,22 @@
 /* Another weapon can also be worse at something. */
 .offer__small-print .stat-list__new {
   color: var(--text);
+}
+
+/* What a tome leads to, and what something does together with an item or a weapon. */
+.offer__evolution,
+.offer__synergy {
+  color: var(--gold);
+  font-size: var(--size-small);
+  font-weight: 700;
+}
+
+.offer__synergy {
+  color: #ff8ad8;
+}
+
+.offer--colored .offer__tag {
+  color: var(--rarity);
 }
 
 .offer__tag {

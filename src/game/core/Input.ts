@@ -17,6 +17,7 @@ export class Input {
   private jumpPressed = false;
   private dashPressed = false;
   private skillPressed = false;
+  private interactPressed = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -68,6 +69,13 @@ export class Input {
     return skillPressed;
   }
 
+  /** Whether the key for using something went down since the last call, however briefly. */
+  consumeInteract(): boolean {
+    const { interactPressed } = this;
+    this.interactPressed = false;
+    return interactPressed;
+  }
+
   /** Wheel movement in pixels since the last call; positive is toward the user. */
   consumeWheel(): number {
     const { wheel } = this;
@@ -113,6 +121,7 @@ export class Input {
       this.jumpPressed ||= event.code === 'Space';
       this.dashPressed ||= event.code === 'ShiftLeft' || event.code === 'ShiftRight';
       this.skillPressed ||= event.code === 'KeyQ';
+      this.interactPressed ||= event.code === 'KeyE';
     }
   };
 
@@ -126,6 +135,7 @@ export class Input {
     this.jumpPressed = false;
     this.dashPressed = false;
     this.skillPressed = false;
+    this.interactPressed = false;
   };
 
   private readonly onWheel = (event: WheelEvent): void => {

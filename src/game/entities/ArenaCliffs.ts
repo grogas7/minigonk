@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Layout } from '../core/createLayout';
 import type { Terrain } from '../core/Terrain';
 import {
   ARENA_SIZE,
   CLIFF_COLOR,
   CLIFF_CUTAWAY,
-  CLIFF_MOSS_COLOR,
   CLIFF_ROWS,
   CLIFF_SEED,
   CLIFF_WIDTH,
@@ -31,13 +31,14 @@ export class ArenaCliffs {
   private readonly shapes = new Map<ModelId, PropShape>();
   private readonly meshes: THREE.InstancedMesh[] = [];
 
-  constructor(assets: AssetLoader, terrain: Terrain, cutaway: Cutaway) {
+  constructor(assets: AssetLoader, terrain: Terrain, { scenery }: Layout, cutaway: Cutaway) {
+    const { tint, cover } = scenery.rock;
     THREE.MathUtils.seededRandom(CLIFF_SEED);
     const placements = new Map<ModelId, PropPlacement[]>();
     for (const row of CLIFF_ROWS) {
       for (const model of row.models) {
         if (!this.shapes.has(model)) {
-          this.shapes.set(model, new PropShape(assets, model, CLIFF_COLOR, CLIFF_MOSS_COLOR));
+          this.shapes.set(model, new PropShape(assets, model, { color: CLIFF_COLOR, tint, cover }));
           placements.set(model, []);
         }
       }

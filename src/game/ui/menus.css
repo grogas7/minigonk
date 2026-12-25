@@ -16,47 +16,203 @@
   font-weight: 700;
 }
 
-/* Character select */
+/* Biome select */
 
-.window--characters {
-  --width: 430;
+.window--biomes {
+  --width: 480;
 }
 
-.character-cards {
+.biome-cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: calc(8 * var(--px));
 }
 
-.character-card {
+.biome-card {
   --tint: color-mix(in srgb, var(--accent) 16%, var(--ink));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(5 * var(--px));
-  padding: calc(3 * var(--px)) calc(6 * var(--px)) calc(7 * var(--px));
+  gap: calc(6 * var(--px));
+  padding: calc(3 * var(--px)) calc(6 * var(--px)) calc(8 * var(--px));
 }
 
-.character-card .card__name {
+.biome-card .card__name {
   color: color-mix(in srgb, var(--accent) 60%, #fff);
 }
 
-.character-card .icon-box {
+.biome-card .icon-box {
   --zoom: 3;
 }
 
-.character-card .card__description {
-  /* Takes the spare height, so that what follows lines up across the cards. */
+.biome-card .card__description {
+  /* Takes the spare height, so that the buttons line up across the cards. */
   flex: 1;
   text-align: center;
 }
 
-.character-card .stat-list {
+.biome-card__tiers {
   align-self: stretch;
+  display: grid;
+  gap: calc(4 * var(--px));
 }
 
-.character-card .stat-list__line {
+.tier-button {
+  display: grid;
+  grid-template-columns: auto 1fr calc(11 * var(--px));
+  gap: calc(5 * var(--px));
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
+.tier-button__stages {
+  font-size: var(--size-small);
+  text-shadow: none;
+}
+
+.tier-button__state {
+  display: grid;
+  place-items: center;
+}
+
+/* Stage transition */
+
+.transition__icon {
+  --zoom: 5;
+  animation: tumble 1.6s steps(16) infinite;
+}
+
+.transition__title {
+  margin: calc(8 * var(--px)) 0 0;
+  color: #c6b0ff;
+  font-size: var(--size-huge);
+  font-weight: 700;
+}
+
+.transition__text {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+/* Character select */
+
+.window--characters {
+  --width: 500;
+}
+
+.character-select {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(10 * var(--px));
+  align-items: start;
+}
+
+.portraits {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: calc(7 * var(--px));
+}
+
+.portrait {
+  --tint: color-mix(in srgb, var(--accent) 16%, var(--ink));
+  display: grid;
+  justify-items: center;
+  gap: calc(2 * var(--px));
+  width: calc(84 * var(--px));
+  padding: calc(4 * var(--px)) calc(2 * var(--px)) calc(3 * var(--px));
+}
+
+.portrait .icon-box {
+  --zoom: 2;
+}
+
+.portrait[aria-pressed='true'] {
+  --tint: color-mix(in srgb, var(--accent) 42%, var(--ink));
+}
+
+.portrait[aria-pressed='true']::after {
+  opacity: 1;
+}
+
+.portrait--locked .icon-box {
+  filter: brightness(0.35) grayscale(0.7);
+}
+
+.portrait__name {
+  font-weight: 700;
+}
+
+.character-details {
+  --tint: color-mix(in srgb, var(--accent) 14%, var(--ink));
+  display: grid;
+  gap: calc(6 * var(--px));
+  /* As much as the longest description needs, so that nothing jumps from one to the next. */
+  min-height: calc(248 * var(--px));
+  align-content: start;
+  padding: calc(5 * var(--px)) calc(9 * var(--px)) calc(8 * var(--px));
+}
+
+.character-details__header {
+  display: flex;
+  gap: calc(9 * var(--px));
+  align-items: center;
+}
+
+.character-details__header .icon-box {
+  --zoom: 3;
+}
+
+.character-details .card__name {
+  color: color-mix(in srgb, var(--accent) 60%, #fff);
+}
+
+.character-details__title {
+  display: grid;
+  gap: calc(2 * var(--px));
+}
+
+.passive,
+.character-lock {
+  padding: calc(3 * var(--px)) calc(6 * var(--px)) calc(4 * var(--px));
+  background: rgb(0 0 0 / 0.35);
+  border: var(--px) solid color-mix(in srgb, var(--accent) 60%, var(--ink));
+}
+
+.passive__name,
+.character-lock__title {
+  justify-content: start;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.character-lock {
+  border-color: var(--red);
+}
+
+.character-lock__title {
+  color: var(--red);
+}
+
+.character-details .stat-list {
+  grid-template-columns: 1fr 1fr;
+  column-gap: calc(12 * var(--px));
+}
+
+.character-details .stat-list__line {
+  flex-wrap: nowrap;
   justify-content: space-between;
+}
+
+@media (max-width: 700px) {
+  .character-select {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .portraits {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 /* Meta shop */
@@ -97,7 +253,7 @@
 }
 
 .window--pause {
-  --width: 270;
+  --width: 320;
 }
 
 .pause-screen__text {
@@ -109,24 +265,42 @@
   color: var(--text-dim);
 }
 
-/* Game over */
+/* End of a run */
 
 .game-over {
   background: rgb(38 6 10 / 0.78);
 }
 
-.window--game-over {
+.victory {
+  background: rgb(30 24 4 / 0.7);
+}
+
+.window--game-over,
+.window--victory {
   --width: 300;
 }
 
-.window--game-over .window__header {
+.window--game-over .window__header,
+.window--victory .window__header {
   justify-content: center;
+}
+
+.window--game-over .window__header {
   background-color: #7a1a1e;
 }
 
-.window--game-over .window__title {
+.window--victory .window__header {
+  background-color: #8a6414;
+}
+
+.window--game-over .window__title,
+.window--victory .window__title {
   padding: calc(4 * var(--px)) 0;
   font-size: var(--size-huge);
+}
+
+.window--victory .window__title {
+  color: var(--gold);
 }
 
 .results {
@@ -161,9 +335,9 @@
   font-weight: 700;
 }
 
-/* Settings */
+/* Dialogs above everything else */
 
-.settings {
+.dialog {
   max-width: 100vw;
   max-height: 100vh;
   padding: calc(4 * var(--px));
@@ -174,10 +348,127 @@
   user-select: none;
 }
 
-.settings::backdrop {
+.dialog::backdrop {
   background: rgb(8 12 10 / 0.72);
   animation: fade-in 0.15s steps(3) backwards;
 }
+
+/* Quests */
+
+.window--quests {
+  --width: 430;
+}
+
+.milestones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(6 * var(--px));
+}
+
+.milestone {
+  --accent: #6b7771;
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--px));
+  padding: calc(4 * var(--px));
+  background: var(--ink);
+  border: var(--px) solid #3a433f;
+}
+
+.milestone--open {
+  --accent: var(--green);
+  border-color: var(--green);
+}
+
+.milestone__name {
+  color: var(--label);
+  font-weight: 700;
+}
+
+.milestone__description {
+  color: var(--text-dim);
+  font-size: var(--size-small);
+  text-shadow: none;
+}
+
+.milestone__state {
+  justify-content: start;
+  font-size: var(--size-small);
+  font-weight: 700;
+}
+
+.quests {
+  display: grid;
+  gap: calc(3 * var(--px));
+  max-height: min(48vh, calc(230 * var(--px)));
+  overflow: hidden auto;
+  padding-right: calc(4 * var(--px));
+  scrollbar-color: #5c584c var(--ink);
+}
+
+.quests:focus-visible {
+  outline: var(--px) solid var(--text);
+}
+
+.quest {
+  --accent: var(--blue);
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--px));
+  padding: calc(3 * var(--px)) calc(6 * var(--px));
+  background: var(--ink);
+  border: var(--px) solid #3a433f;
+}
+
+.quest--completed {
+  --accent: var(--green);
+  opacity: 0.6;
+}
+
+.quest__text {
+  flex: 1;
+  display: grid;
+  gap: calc(1 * var(--px));
+}
+
+.quest__name {
+  margin: 0;
+  font-size: var(--size-text);
+  font-weight: 700;
+}
+
+.quest__description {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.bar--quest {
+  height: calc(12 * var(--px));
+  background: #1c2321;
+}
+
+.bar--quest .bar__fill {
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.bar--quest .bar__label {
+  font-size: var(--size-small);
+  line-height: calc(11 * var(--px));
+}
+
+.quest__reward {
+  display: grid;
+  justify-items: end;
+  min-width: calc(76 * var(--px));
+}
+
+.quest__unlock {
+  color: var(--green);
+  text-align: right;
+}
+
+/* Settings */
 
 .window--settings {
   --width: 260;

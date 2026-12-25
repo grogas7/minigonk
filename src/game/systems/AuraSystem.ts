@@ -4,10 +4,9 @@ import type { Terrain } from '../core/Terrain';
 import { WEAPON_TRAIL_INTERVAL } from '../data/effects';
 import type { AuraWeapon } from '../data/weapons';
 import { AuraField } from '../entities/AuraField';
-import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
-import { forEachEnemyWithin, hitEnemy } from './weaponHits';
+import type { CombatSystem } from './CombatSystem';
 
 const MAX_DT = 1 / 30;
 
@@ -17,22 +16,23 @@ const MAX_DT = 1 / 30;
  */
 export class AuraSystem {
   private readonly player: Player;
-  private readonly enemies: readonly Enemy[];
+  private readonly combat: CombatSystem;
   private readonly events: EventBus<GameEvents>;
   private readonly field: AuraField;
   private readonly effectPosition = new THREE.Vector3();
+  private readonly outward = new THREE.Vector3();
   private timeSincePulse = 0;
   private trailCooldown = 0;
 
   constructor(
     scene: THREE.Scene,
     player: Player,
-    enemies: readonly Enemy[],
+    combat: CombatSystem,
     events: EventBus<GameEvents>,
     terrain: Terrain,
   ) {
     this.player = player;
-    this.enemies = enemies;
+    this.combat = combat;
     this.events = events;
     this.field = new AuraField(terrain);
     scene.add(this.field.mesh);
@@ -43,31 +43,32 @@ export class AuraSystem {
     const { stats, position } = this.player;
     let hasHit = false;
     this.timeSincePulse = 0;
-    forEachEnemyWithin(this.enemies, position, stats.range, (enemy) => {
+    this.combat.forEachWithin(position, stats.rangeOf(weapon), (enemy) => {
       hasHit = true;
+      this.outward.subVectors(enemy.position, position).setY(0).normalize();
       // On the side of the enemy that faces the player.
       this.effectPosition
-        .subVectors(position, enemy.position)
-        .setY(0)
-        .setLength(enemy.radius)
-        .add(enemy.position);
+        .copy(enemy.position)
+        .addScaledVector(this.outward, -enemy.radius);
       this.events.emit('weapon:impact', { weapon, position: this.effectPosition });
-      hitEnemy(enemy, stats.hitDamage, stats.critChance);
+      const damage = stats.damageOf(weapon);
+      this.combat.strike(enemy, { weapon, damage, direction: this.outward });
     });
     return hasHit;
   }
 
   /** Moves the visible area along with the player. */
   update(dt: number): void {
-    const { weapon, stats, position, groundLevel, isDead } = this.player;
-    this.field.mesh.visible = weapon.kind === 'aura' && !isDead;
-    if (weapon.kind !== 'aura' || isDead) {
+    const { weapons, stats, position, isDead } = this.player;
+    const weapon = weapons.find(({ kind }) => kind === 'aura');
+    this.field.mesh.visible = weapon !== undefined && !isDead;
+    if (!weapon || isDead) {
       return;
     }
     const step = Math.min(dt, MAX_DT);
     this.timeSincePulse += step;
-    const wave = Math.min(1, this.timeSincePulse * stats.fireRate);
-    this.field.update(step, position, groundLevel, stats.range, weapon.color, wave);
+    const wave = Math.min(1, this.timeSincePulse * stats.fireRateOf(weapon));
+    this.field.update(step, position, stats.rangeOf(weapon), weapon.color, wave);
 
     this.trailCooldown -= step;
     if (this.trailCooldown <= 0) {

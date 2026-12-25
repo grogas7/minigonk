@@ -6,10 +6,14 @@ import { GROUNDS } from '../data/arena';
 import type { GroundId } from '../data/arena';
 import { CROWD_DETAIL, MODEL_LOAD_TIMEOUT, MODELS } from '../data/models';
 import type { Attachment, ModelDefinition, ModelId } from '../data/models';
+import { applyDyes } from './applyDyes';
 import { bakePose } from './bakePose';
+import { createCreature } from './createCreature';
 import { createOrnament } from './createOrnament';
+import { createShape } from './createShape';
 import { addOutlines, createOutlineMaterial } from './inkOutline';
 import { mergeParts } from './mergeParts';
+import type { Recolor } from './mergeParts';
 import { prepareThinOut, thinOut } from './thinOut';
 import { ToonMaterial } from './ToonMaterial';
 
@@ -20,6 +24,12 @@ const GROUND_ANISOTROPY = 8;
 
 /** Changes below this do not count as an animation. */
 const STILL_TOLERANCE = 1e-4;
+
+/** What a model is made from. */
+type Source = {
+  readonly scene: THREE.Object3D;
+  readonly animations: readonly THREE.AnimationClip[];
+};
 
 type Model = {
   readonly template: THREE.Object3D;
@@ -144,27 +154,35 @@ export class AssetLoader {
     const definition = MODELS[id];
     try {
       const { attachments = [], animationFiles = [] } = definition;
-      const [gltf, clips, objects] = await withTimeout(
+      const [source, clips, objects] = await withTimeout(
         Promise.all([
-          definition.file === undefined ? null : this.loadFile(definition.file),
+          this.loadSource(definition),
           Promise.all(animationFiles.map((file) => this.loadClips(file))),
           Promise.all(attachments.map((attachment) => this.loadAttachment(attachment))),
         ]),
         MODEL_LOAD_TIMEOUT * 1000,
       );
-      const scene = gltf?.scene ?? new THREE.Group();
+      const { scene } = source;
       // Before attaching anything, which should keep its own colors.
       recolor(scene, definition);
+      const dye = createDye(scene, definition);
       for (const { bone, object } of objects) {
         attach(scene, bone, object);
       }
       this.models.set(id, {
-        template: createTemplate(scene, definition),
-        animations: [...(gltf?.animations ?? []), ...clips.flat()],
+        template: createTemplate(scene, definition, dye),
+        animations: [...source.animations, ...clips.flat()],
       });
     } catch (error) {
       console.warn(`Could not load the model "${id}"`, error);
     }
+  }
+
+  private async loadSource({ file, creature }: ModelDefinition): Promise<Source> {
+    if (creature) {
+      return createCreature(creature);
+    }
+    return file === undefined ? { scene: new THREE.Group(), animations: [] } : this.loadFile(file);
   }
 
   private loadFile(file: string): Promise<GLTF> {
@@ -188,11 +206,16 @@ export class AssetLoader {
     scale = 1,
   }: Attachment): Promise<{ bone: string | undefined; object: THREE.Object3D }> {
     const object = new THREE.Group();
-    object.add(
-      'file' in source
-        ? (await this.loadFile(source.file)).scene
-        : createOrnament(source.ornament),
-    );
+    if ('file' in source) {
+      const { scene } = await this.loadFile(source.file);
+      const part = source.node === undefined ? scene : scene.getObjectByName(source.node);
+      if (!part) {
+        throw new Error(`There is no part "${source.node}"`);
+      }
+      object.add(part);
+    } else {
+      object.add('parts' in source ? createShape(source.parts) : createOrnament(source.ornament));
+    }
     object.position.set(...position);
     object.rotation.set(...rotation);
     object.scale.setScalar(scale);
@@ -225,12 +248,30 @@ function attach(scene: THREE.Object3D, bone: string | undefined, object: THREE.O
   parent.add(object);
 }
 
-function createTemplate(scene: THREE.Object3D, definition: ModelDefinition): THREE.Object3D {
+/** Only for what is in the scene by now. */
+function createDye(scene: THREE.Object3D, { dyes }: ModelDefinition): Recolor | undefined {
+  if (!dyes) {
+    return undefined;
+  }
+  const parts = new Set<THREE.Object3D>();
+  scene.traverse((node) => parts.add(node));
+  return (part, color) => {
+    if (parts.has(part)) {
+      applyDyes(color, dyes);
+    }
+  };
+}
+
+function createTemplate(
+  scene: THREE.Object3D,
+  definition: ModelDefinition,
+  dye: Recolor | undefined,
+): THREE.Object3D {
   for (const name of definition.hiddenNodes ?? []) {
     scene.getObjectByName(name)?.removeFromParent();
   }
   if (definition.isToon) {
-    mergeParts(scene);
+    mergeParts(scene, dye);
   }
 
   const { fitAxis, size, stretch = 1 } = definition;

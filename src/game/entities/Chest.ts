@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { levelAt } from '../core/Terrain';
 import type { Terrain } from '../core/Terrain';
 import type { ChestPlacement } from '../data/arena';
+import type { ItemRarity } from '../data/items';
 
 const WIDTH = 1.2; // Units.
 const DEPTH = 0.8; // Units.
@@ -18,50 +18,37 @@ const OPEN_DURATION = 0.35; // Seconds.
 const SHRINK_DELAY = 0.8; // Seconds.
 const SHRINK_DURATION = 0.3; // Seconds.
 
-/** Shows the way to a closed chest, across the whole arena. */
-const BEAM_HEIGHT = 16; // Units.
-const BEAM_RADIUS = 0.2; // Units.
-
 const COLORS = {
   wood: new THREE.Color(0x7d4a24),
   darkWood: new THREE.Color(0x4a2a15),
   metal: new THREE.Color(0xd9a035),
   keyhole: new THREE.Color(0x1c120a),
   treasure: new THREE.Color(0xffd970),
-  beam: new THREE.Color(0xffc040).multiplyScalar(0.22),
-  nothing: new THREE.Color(0x000000),
 };
 
 // All chests look the same, so everything is shared between them and between the runs.
 const MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-const BEAM_MATERIAL = new THREE.MeshBasicMaterial({
-  vertexColors: true,
-  transparent: true,
-  blending: THREE.AdditiveBlending,
-  side: THREE.DoubleSide,
-  // Additive, so fog would make a distant beam brighter instead of fainter.
-  fog: false,
-  depthWrite: false,
-});
 const BODY_GEOMETRY = createBody();
 const LID_GEOMETRY = createLid();
-const BEAM_GEOMETRY = createBeam();
 
 /** Opens once and then disappears. */
 export class Chest {
   readonly root = new THREE.Group();
+  /** Of the item inside, if that is certain. */
+  readonly rarity: ItemRarity | null;
 
   /** Turns around the upper edge at the back. */
   private readonly lid = new THREE.Mesh(LID_GEOMETRY, MATERIAL);
-  private readonly beam = new THREE.Mesh(BEAM_GEOMETRY, BEAM_MATERIAL);
   /** Seconds since it was opened, or null while it is closed. */
   private openTime: number | null = null;
 
-  constructor({ x, z, yaw }: ChestPlacement, terrain: Terrain) {
-    const radius = DEPTH / 2;
-    const surface = terrain.findSurface(x, z, radius, Infinity, Infinity);
-    const y = surface ? levelAt(surface, x, z) : terrain.getLowestHeightAround(x, z, radius);
-    this.root.position.set(x, y, z);
+  constructor(
+    { x, z, yaw }: ChestPlacement,
+    terrain: Terrain,
+    rarity: ItemRarity | null = null,
+  ) {
+    this.rarity = rarity;
+    this.root.position.set(x, terrain.getLowestHeightAround(x, z, DEPTH / 2), z);
     this.root.rotation.y = yaw;
 
     const body = new THREE.Mesh(BODY_GEOMETRY, MATERIAL);
@@ -70,7 +57,7 @@ export class Chest {
       mesh.receiveShadow = true;
     }
     this.lid.position.set(0, BODY_HEIGHT, -DEPTH / 2);
-    this.root.add(body, this.lid, this.beam);
+    this.root.add(body, this.lid);
   }
 
   /** The middle of its lower side. */
@@ -89,7 +76,6 @@ export class Chest {
 
   open(): void {
     this.openTime ??= 0;
-    this.beam.visible = false;
   }
 
   /** Advances the opening. */
@@ -133,19 +119,6 @@ function createLid(): THREE.BufferGeometry {
     // The inside, because the half cylinder is open below.
     paint(box(WIDTH - 0.02, 0.03, DEPTH - 0.02), COLORS.darkWood),
   ]).translate(0, 0, radius);
-}
-
-/** Fades out toward its upper end. */
-function createBeam(): THREE.BufferGeometry {
-  const beam = new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_HEIGHT, 12, 1, true);
-  beam.translate(0, BEAM_HEIGHT / 2, 0);
-  const position = beam.getAttribute('position');
-  const colors = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    const isTop = position.getY(i) > BEAM_HEIGHT / 2;
-    (isTop ? COLORS.nothing : COLORS.beam).toArray(colors, i * 3);
-  }
-  return beam.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
 /** Stands on the origin. */

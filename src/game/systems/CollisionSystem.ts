@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import {
-  AIR_REACH_HEIGHT,
   ENEMY_PROJECTILE_RADIUS,
-  MELEE_REACH_HEIGHT,
+  REACH_ABOVE,
+  REACH_BELOW,
 } from '../data/enemies';
 import { PROJECTILE_HIT_HEIGHT } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
@@ -14,7 +14,7 @@ import type { SpawnSystem } from './SpawnSystem';
 
 const MAX_DT = 1 / 30;
 
-/** Applies contact damage itself until CombatSystem exists and takes that over. */
+/** Lets the enemies and their projectiles hit the player. */
 export class CollisionSystem {
   private readonly spawnSystem: SpawnSystem;
   private readonly enemyProjectiles: EnemyProjectileSystem;
@@ -56,33 +56,40 @@ export class CollisionSystem {
       if (
         dx * dx + dz * dz >= reach * reach ||
         enemy.contactCooldown > 0 ||
-        !this.isInMeleeHeight(enemy)
+        !this.isInReach(enemy)
       ) {
         continue;
       }
-      const { contactDamageInterval, color } = enemy.definition;
+      const { contactDamageInterval, color, venom, deathBlast } = enemy.definition;
       // The top of the enemy: a burst between the two would be hidden inside the player.
       this.burstOrigin.copy(enemy.position);
       this.burstOrigin.y += enemy.radius;
       this.events.emit('enemy:contacted', { position: this.burstOrigin, color });
       this.player.takeDamage(enemy.damage);
-      if (contactDamageInterval === 0) {
+      if (venom) {
+        this.player.poison(venom);
+      }
+      enemy.contactCooldown = contactDamageInterval;
+      // Those that blow up have just done so. Dying as well, they would do it a second time.
+      if (this.player.stats.thorns > 0 && !deathBlast) {
+        enemy.lastWeapon = null;
+        enemy.takeDamage(this.player.stats.thorns);
+      }
+      // Whoever has died from the thorns is gone already.
+      if (contactDamageInterval === 0 && enemy.hp > 0) {
         this.events.emit('enemy:spent', enemy);
         this.spawnSystem.despawn(enemy);
-      } else {
-        enemy.contactCooldown = contactDamageInterval;
       }
     }
   }
 
-  private isInMeleeHeight(enemy: Enemy): boolean {
+  /** By their heights alone. */
+  private isInReach(enemy: Enemy): boolean {
     const { player } = this;
-    // On a hillside both stand on the same ground, however steep it is between them.
-    const enemyLevel = player.platform ? enemy.groundLevel : player.groundLevel;
-    return (
-      player.groundLevel - enemyLevel <= MELEE_REACH_HEIGHT &&
-      player.feet - enemyLevel <= AIR_REACH_HEIGHT
-    );
+    // On a hillside, the large ones stand far above or below a player whom they touch.
+    const distance = enemy.radius + player.radius;
+    const height = player.feet - enemy.groundLevel;
+    return height <= Math.max(REACH_ABOVE, distance) && -height <= Math.max(REACH_BELOW, distance);
   }
 
   private hitWithProjectiles(): void {

@@ -81,7 +81,7 @@ export const TOMES: readonly TomeDefinition[] = [
     kind: 'tome',
     id: 'quantity',
     name: 'Çokluk Kitabı',
-    description: 'Her atışta 1 mermi, saçma, bıçak veya muz daha fırlatırsın.',
+    description: 'Her atışta 1 mermi, mayın, hortum veya yıldırım hedefi daha.',
     icon: 'tome-quantity',
     maxLevel: 5,
     shownStats: ['projectileCount'],
@@ -100,7 +100,6 @@ export const TOMES: readonly TomeDefinition[] = [
     shownStats: ['maxHp'],
     apply: (stats) => {
       stats.maxHp += 25;
-      stats.hp += 25;
     },
   },
   {

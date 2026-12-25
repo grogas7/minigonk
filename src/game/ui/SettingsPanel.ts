@@ -38,7 +38,7 @@ export class SettingsPanel {
     // A native dialog keeps the focus inside and closes on Escape.
     this.element = createElement(
       'dialog',
-      'settings',
+      'dialog',
       createWindow('window--settings', {
         title: 'AYARLAR',
         body: [

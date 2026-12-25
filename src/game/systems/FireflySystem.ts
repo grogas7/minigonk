@@ -22,10 +22,7 @@ type Firefly = {
  */
 export class FireflySystem {
   private readonly geometry = new THREE.SphereGeometry(FIREFLIES.radius, 6, 4);
-  // Brighter than white, for the bloom.
-  private readonly material = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(FIREFLIES.color).multiplyScalar(FIREFLIES.glow),
-  });
+  private readonly material = new THREE.MeshBasicMaterial();
   private readonly mesh = new THREE.InstancedMesh(this.geometry, this.material, FIREFLIES.count);
   private readonly player: Player;
   private readonly terrain: Terrain;
@@ -33,9 +30,11 @@ export class FireflySystem {
   private readonly matrix = new THREE.Matrix4();
   private elapsed = 0;
 
-  constructor(scene: THREE.Scene, player: Player, terrain: Terrain) {
+  constructor(scene: THREE.Scene, player: Player, terrain: Terrain, color: number) {
     this.player = player;
     this.terrain = terrain;
+    // Brighter than white, for the bloom.
+    this.material.color.set(color).multiplyScalar(FIREFLIES.glow);
     this.fireflies = Array.from({ length: FIREFLIES.count }, () => ({
       x: player.position.x + THREE.MathUtils.randFloatSpread(2 * FIREFLIES.range),
       z: player.position.z + THREE.MathUtils.randFloatSpread(2 * FIREFLIES.range),

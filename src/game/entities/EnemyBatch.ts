@@ -20,6 +20,7 @@ const FALLBACK_GEOMETRY = new THREE.SphereGeometry(0.5, 16, 12).translate(0, 0.5
 const NORMAL_COLOR = new THREE.Color(0xffffff);
 const FLASH_COLOR = new THREE.Color(ENEMY_HIT_FLASH_COLOR).multiplyScalar(FLASH_GAIN);
 const tint = new THREE.Color();
+const statusTint = new THREE.Color();
 const matrix = new THREE.Matrix4();
 const scale = new THREE.Vector3();
 
@@ -72,6 +73,7 @@ export class EnemyBatch {
       .setPosition(position.x, position.y - radius, position.z);
     this.mesh.setMatrixAt(this.count, matrix);
     setGlowTint(tint, enemy.glowColor, enemy.glowIntensity);
+    tint.multiply(statusTint.set(enemy.tint));
     this.mesh.setColorAt(this.count, enemy.isFlashing ? FLASH_COLOR : tint);
     this.count++;
     this.material.emissive.set(enemy.glowColor).multiplyScalar(enemy.glowIntensity);

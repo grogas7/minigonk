@@ -3,11 +3,10 @@ import type { Input } from '../core/Input';
 import { pickRandom } from '../core/pickRandom';
 import { SKILL_LEVEL_INTERVAL, SKILLS } from '../data/skills';
 import type { SkillContext, SkillDefinition } from '../data/skills';
-import type { Enemy } from '../entities/Enemy';
 import type { GameEvents, SkillStatus } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { EnemyAISystem } from './EnemyAISystem';
-import { forEachEnemyWithin } from './weaponHits';
+import type { CombatSystem } from './CombatSystem';
 
 const MAX_DT = 1 / 30;
 
@@ -20,7 +19,7 @@ export class SkillSystem implements SkillContext, SkillStatus {
   cooldownLeft = 0;
 
   private readonly player: Player;
-  private readonly enemies: readonly Enemy[];
+  private readonly combat: CombatSystem;
   private readonly enemyAI: EnemyAISystem;
   private readonly input: Input;
   private readonly events: EventBus<GameEvents>;
@@ -30,13 +29,13 @@ export class SkillSystem implements SkillContext, SkillStatus {
 
   constructor(
     player: Player,
-    enemies: readonly Enemy[],
+    combat: CombatSystem,
     enemyAI: EnemyAISystem,
     input: Input,
     events: EventBus<GameEvents>,
   ) {
     this.player = player;
-    this.enemies = enemies;
+    this.combat = combat;
     this.enemyAI = enemyAI;
     this.input = input;
     this.events = events;
@@ -75,9 +74,10 @@ export class SkillSystem implements SkillContext, SkillStatus {
   }
 
   damageAround(radius: number, amount: number): void {
-    forEachEnemyWithin(this.enemies, this.player.position, radius, (enemy) =>
-      enemy.takeDamage(amount),
-    );
+    this.combat.forEachWithin(this.player.position, radius, (enemy) => {
+      enemy.lastWeapon = null;
+      enemy.takeDamage(amount);
+    });
   }
 
   heal(amount: number): void {

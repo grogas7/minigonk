@@ -6,7 +6,7 @@ import './menus.css';
 export class PauseScreen {
   private readonly element: HTMLDivElement;
 
-  constructor(onContinue: () => void, onOpenSettings: () => void) {
+  constructor(onContinue: () => void, onOpenSettings: () => void, onOpenQuests: () => void) {
     this.element = createElement(
       'div',
       'screen screen--overlay pause-screen',
@@ -22,13 +22,20 @@ export class PauseScreen {
           ),
         ],
         footer: [
-          createButton(
-            'button',
-            (event) => {
-              event.stopPropagation();
-              onOpenSettings();
-            },
-            'AYARLAR',
+          ...(
+            [
+              ['button', 'AYARLAR', onOpenSettings],
+              ['button button--blue', 'GÖREVLER', onOpenQuests],
+            ] as const
+          ).map(([className, label, open]) =>
+            createButton(
+              className,
+              (event) => {
+                event.stopPropagation();
+                open();
+              },
+              label,
+            ),
           ),
           // Needs no listener of its own, because its clicks bubble up.
           createElement('button', 'button button--green', 'DEVAM ET'),

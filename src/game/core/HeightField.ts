@@ -5,18 +5,20 @@
 export class HeightField {
   readonly size: number; // Units along each side.
   readonly segments: number; // Squares along each side.
-  private readonly heights: Float32Array;
+  /** Row by row from north to south, and from west to east. */
+  readonly heights: Readonly<Float32Array>;
 
   constructor(size: number, segments: number, heightAt: (x: number, z: number) => number) {
     this.size = size;
     this.segments = segments;
     const row = segments + 1;
-    this.heights = new Float32Array(row * row);
+    const heights = new Float32Array(row * row);
     for (let iz = 0; iz < row; iz++) {
       for (let ix = 0; ix < row; ix++) {
-        this.heights[iz * row + ix] = heightAt(this.coordinate(ix), this.coordinate(iz));
+        heights[iz * row + ix] = heightAt(this.coordinate(ix), this.coordinate(iz));
       }
     }
+    this.heights = heights;
   }
 
   /** 0 outside of the grid. */

@@ -5,6 +5,8 @@ import { toCssColor } from './toCssColor';
 
 const DURATION = 3; // Seconds of play.
 const FADE_DURATION = 0.4; // Seconds.
+/** More of them would cover the player. The oldest one makes way for a new one. */
+const MAX_TOASTS = 3;
 
 export type ToastContent = {
   readonly icon: IconId;
@@ -35,6 +37,9 @@ export class Toasts {
     element.style.setProperty('--accent', toCssColor(color));
     this.element.append(element);
     this.toasts.push({ element, timeLeft: DURATION });
+    if (this.toasts.length > MAX_TOASTS) {
+      this.toasts.shift()?.element.remove();
+    }
   }
 
   /** Not browser timers, because a message must not run out behind the level-up screen. */

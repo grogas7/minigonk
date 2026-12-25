@@ -1,8 +1,10 @@
 import type { EventBus } from '../core/EventBus';
 import type { Game } from '../core/Game';
 import type { PlayerStats } from '../core/PlayerStats';
-import type { IconId } from '../data/icons';
-import type { StatId, UpgradeDefinition } from '../data/upgrades';
+import { RARITIES } from '../data/items';
+import { MILESTONES } from '../data/quests';
+import type { UpgradeDefinition } from '../data/upgrades';
+import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
 import type { EvolutionDefinition } from '../data/weaponEvolutions';
 import { weaponById } from '../data/weapons';
 import type {
@@ -13,13 +15,17 @@ import type {
 } from '../entities/GameEvents';
 import { fadeOut, playBanish, playLeave, playPick } from './animations';
 import { createButton, createElement } from './createElement';
-import { createIcon, createIconBox } from './createIcon';
+import { createIcon } from './createIcon';
+import { createOfferButton } from './createOfferRow';
 import { createWindow } from './createWindow';
 import { createStatComparison } from './statLines';
 import type { UiEvents } from './UiEvents';
+import { createWeaponDetails, WEAPON_STATS } from './weaponDetails';
 import './upgradeScreen.css';
 
-const WEAPON_STATS: readonly StatId[] = ['damage', 'fireRate', 'range', 'projectileCount'];
+const LOCKED_REROLL_HINT = `${
+  MILESTONES.find(({ id }) => id === 'reroll')?.questCount ?? 0
+} görev tamamlanınca açılır`;
 const KIND_LABELS: Readonly<Record<UpgradeDefinition['kind'], string>> = {
   tome: 'Kitap',
   weapon: 'Silah',
@@ -36,18 +42,6 @@ export type UpgradeScreenCallbacks = {
   readonly onClose: () => void;
 };
 
-type OfferContent = {
-  /** Also decides the colors, see `upgradeScreen.css`. */
-  readonly kind: UpgradeDefinition['kind'] | 'evolution';
-  readonly kindLabel: string;
-  readonly icon: IconId;
-  readonly name: string;
-  /** In the upper corner. */
-  readonly tag: string;
-  /** Below the name. */
-  readonly details: readonly HTMLElement[];
-};
-
 /**
  * Pauses the game on level-up until the player has taken or skipped an offer for every level
  * gained. A level that evolves the weapon shows that instead of the offers.
@@ -62,7 +56,7 @@ export class UpgradeScreen {
   private readonly banishLabel = createElement('span', '');
   private readonly banishCount = createElement('span', 'button__count');
   private readonly rerollButton: HTMLButtonElement;
-  private readonly rerollCost = createElement('span', '');
+  private readonly rerollCost = createElement('span', 'button__count');
 
   private readonly uiEvents: EventBus<UiEvents>;
   private readonly game: Game;
@@ -104,7 +98,7 @@ export class UpgradeScreen {
     this.rerollButton = createButton(
       'button button--blue',
       this.reroll,
-      createElement('span', 'button__count', createIcon('coin'), this.rerollCost),
+      this.rerollCost,
       'YENİLE',
     );
     this.offerWindow = createWindow('', {
@@ -201,11 +195,15 @@ export class UpgradeScreen {
 
   /** Everything besides the offers themselves. */
   private showStatus(): void {
-    const { coins, rerollCost, canReroll, banishesLeft, canBanish } = this.status;
+    const { coins, rerollCost, canReroll, isRerollUnlocked, banishesLeft, canBanish } =
+      this.status;
     const { isBanishing } = this;
     this.coins.textContent = `${coins}`;
-    this.rerollCost.textContent = `${rerollCost}`;
+    this.rerollCost.replaceChildren(
+      ...(isRerollUnlocked ? [createIcon('coin'), `${rerollCost}`] : [createIcon('lock')]),
+    );
     this.rerollButton.disabled = !canReroll;
+    this.rerollButton.title = isRerollUnlocked ? '' : LOCKED_REROLL_HINT;
     this.banishCount.textContent = `${banishesLeft}`;
     this.banishLabel.textContent = isBanishing ? 'İPTAL' : 'YOK ET';
     this.banishButton.disabled = !canBanish;
@@ -278,7 +276,7 @@ export class UpgradeScreen {
 
   private createOffer(upgrade: UpgradeDefinition, index: number): HTMLButtonElement {
     const { kind, icon, name } = upgrade;
-    const card = createRow(
+    const card = createOfferButton(
       {
         kind,
         kindLabel: KIND_LABELS[kind],
@@ -286,6 +284,7 @@ export class UpgradeScreen {
         name,
         tag: this.tagOf(upgrade),
         details: this.createDetails(upgrade),
+        color: kind === 'weapon' ? RARITIES[upgrade.rarity].color : undefined,
       },
       () => {
         if (this.isBusy) {
@@ -302,33 +301,57 @@ export class UpgradeScreen {
     return card;
   }
 
-  /** The level that a tome would have, unless it is new. */
+  /** The rarity of a weapon, or the level that a tome would have, unless it is new. */
   private tagOf(upgrade: UpgradeDefinition): string {
-    if (upgrade.kind === 'bonus') {
-      return '';
+    switch (upgrade.kind) {
+      case 'bonus':
+        return '';
+      case 'weapon':
+        return RARITIES[upgrade.rarity].name;
+      case 'tome': {
+        const level = this.stats.tomeLevel(upgrade.id);
+        return level > 0 ? `LVL ${level + 1}/${upgrade.maxLevel}` : 'NEW';
+      }
     }
-    const level = upgrade.kind === 'tome' ? this.stats.tomeLevel(upgrade.id) : 0;
-    return upgrade.kind === 'tome' && level > 0 ? `LVL ${level + 1}/${upgrade.maxLevel}` : 'NEW';
   }
 
   /** A tome shows first what it changes, everything else what it is. */
   private createDetails(upgrade: UpgradeDefinition): readonly HTMLElement[] {
+    if (upgrade.kind === 'weapon') {
+      return createWeaponDetails(weaponById(upgrade.weapon), this.stats);
+    }
     const after = this.stats.copy();
     after.applyUpgrade(upgrade);
-    const shownStats = upgrade.kind === 'weapon' ? WEAPON_STATS : upgrade.shownStats;
-    const changes = createStatComparison(shownStats, this.stats, after);
+    const changes = createStatComparison(upgrade.shownStats, this.stats, after);
     const description = createElement('span', 'card__description', upgrade.description);
     const [first, second] =
       upgrade.kind === 'tome' ? [changes, description] : [description, changes];
     second.classList.add('offer__small-print');
-    return [first, second];
+    return [first, second, ...this.createEvolutionHints(upgrade)];
+  }
+
+  /** The weapons at hand that a tome brings closer to their evolution. */
+  private createEvolutionHints(upgrade: UpgradeDefinition): readonly HTMLElement[] {
+    if (upgrade.kind !== 'tome') {
+      return [];
+    }
+    return WEAPON_EVOLUTIONS.filter(
+      (evolution) =>
+        evolution.requiredTome === upgrade.id &&
+        this.stats.weapons.some(({ id }) => id === evolution.baseWeapon),
+    ).map(({ evolvedWeapon, requiredTomeLevel }) => {
+      const level = Math.min(requiredTomeLevel, this.stats.tomeLevel(upgrade.id) + 1);
+      return createElement(
+        'span',
+        'offer__evolution',
+        `Evrim: ${weaponById(evolvedWeapon).name} (${level}/${requiredTomeLevel})`,
+      );
+    });
   }
 
   private createEvolutionWindow(evolution: EvolutionDefinition): HTMLElement {
-    const { name, description, evolvedWeapon } = evolution;
     const baseWeapon = weaponById(evolution.baseWeapon);
-    const before = this.stats.copy();
-    before.equipWeapon(baseWeapon);
+    const weapon = weaponById(evolution.evolvedWeapon);
     const confirm = (): void => {
       if (!this.isBusy) {
         this.take(card, () => {
@@ -336,16 +359,16 @@ export class UpgradeScreen {
         });
       }
     };
-    const card = createRow(
+    const card = createOfferButton(
       {
         kind: 'evolution',
         kindLabel: 'Efsanevi',
-        icon: weaponById(evolvedWeapon).icon,
-        name,
+        icon: weapon.icon,
+        name: weapon.name,
         tag: 'NEW',
         details: [
-          createElement('span', 'card__description', description),
-          createStatComparison(WEAPON_STATS, before, this.stats),
+          createElement('span', 'card__description', weapon.description),
+          createStatComparison(WEAPON_STATS, this.stats, this.stats, baseWeapon, weapon),
         ],
       },
       confirm,
@@ -359,30 +382,4 @@ export class UpgradeScreen {
       footer: [createButton('button button--green', confirm, 'AL')],
     });
   }
-}
-
-/** The whole row is the button. */
-function createRow(
-  { kind, kindLabel, icon, name, tag, details }: OfferContent,
-  onClick: () => void,
-): HTMLButtonElement {
-  const card = createButton(
-    `card card--interactive offer offer--${kind}`,
-    onClick,
-    createElement(
-      'span',
-      'offer__side',
-      createElement('span', 'offer__kind', kindLabel),
-      createIconBox(icon),
-    ),
-    createElement(
-      'span',
-      'offer__text',
-      createElement('span', 'card__name', name),
-      ...details,
-    ),
-    createElement('span', 'offer__tag', tag),
-  );
-  card.setAttribute('aria-label', `Seç: ${name}`);
-  return card;
 }

@@ -5,7 +5,6 @@ import {
   ENEMY_HIT_FLASH_DURATION,
   ENEMY_HIT_FLASH_GLOW,
 } from '../data/effects';
-import { ENEMY_ATTACK_DURATION } from '../data/enemies';
 import { MODELS } from '../data/models';
 import type { ModelId } from '../data/models';
 import { AnimatedModel } from './AnimatedModel';
@@ -22,6 +21,7 @@ export class EnemyView {
   private isFlashing = false;
   private glowColor = 0;
   private glowIntensity = 0;
+  private tint = 0xffffff;
   // Of the enemy, as far as they have been shown.
   private attackCount = 0;
   private hitCount = 0;
@@ -68,18 +68,18 @@ export class EnemyView {
   update(enemy: Enemy, dt: number): void {
     this.place(enemy);
     this.setFlashing(enemy.isFlashing);
-    this.setGlow(enemy.glowColor, enemy.glowIntensity);
+    this.setGlow(enemy.glowColor, enemy.glowIntensity, enemy.tint);
     this.model.play(enemy.isMoving ? 'walk' : 'idle');
     if (enemy.attackCount !== this.attackCount) {
       this.attackCount = enemy.attackCount;
-      this.model.attack(enemy.definition.ranged ? 'cast' : 'strike', ENEMY_ATTACK_DURATION);
+      this.model.attack(enemy.definition.ranged ? 'cast' : 'strike', enemy.attackDuration);
     }
     if (enemy.hitCount !== this.hitCount) {
       this.hitCount = enemy.hitCount;
       this.model.flinch();
     }
     // Slowed enemies would seem to slide otherwise.
-    this.model.setPace(enemy.speedMultiplier);
+    this.model.setPace(enemy.pace * enemy.stride);
     this.model.update(dt);
   }
 
@@ -114,13 +114,18 @@ export class EnemyView {
     this.object.scale.setScalar(definition.size);
   }
 
-  private setGlow(color: number, intensity: number): void {
-    if (color === this.glowColor && intensity === this.glowIntensity) {
+  private setGlow(color: number, intensity: number, tint: number): void {
+    if (
+      color === this.glowColor &&
+      intensity === this.glowIntensity &&
+      tint === this.tint
+    ) {
       return;
     }
     this.glowColor = color;
     this.glowIntensity = intensity;
-    this.flash.setGlow(color, intensity);
+    this.tint = tint;
+    this.flash.setGlow(color, intensity, tint);
   }
 
   /** The enemy times the flash, because it can change its view in the middle of one. */

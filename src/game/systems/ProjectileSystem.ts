@@ -1,26 +1,26 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerStats } from '../core/PlayerStats';
 import type { Terrain } from '../core/Terrain';
 import { WEAPON_TRAIL_INTERVAL } from '../data/effects';
 import { CATCH_DISTANCE, PROJECTILE_HIT_HEIGHT } from '../data/weapons';
-import type { ExplosionDefinition, ProjectileWeapon } from '../data/weapons';
+import type { ExplosionDefinition, ProjectileWeapon, ZoneDefinition } from '../data/weapons';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import { Projectile } from '../entities/Projectile';
-import { forEachEnemyWithin, hitEnemy } from './weaponHits';
+import type { CombatSystem } from './CombatSystem';
+import type { ZoneSystem } from './ZoneSystem';
 
 const MAX_DT = 1 / 30;
 
-/**
- * Owns the projectiles in flight and their pool. Applies hit damage itself until
- * CombatSystem exists and takes that over.
- */
+/** Owns the projectiles in flight and their pool, and finds out whom they hit. */
 export class ProjectileSystem {
   private readonly scene: THREE.Scene;
   private readonly player: Player;
   private readonly enemies: readonly Enemy[];
+  private readonly combat: CombatSystem;
+  private readonly zones: ZoneSystem;
   private readonly events: EventBus<GameEvents>;
   private readonly terrain: Terrain;
   private readonly active: Projectile[] = [];
@@ -30,14 +30,23 @@ export class ProjectileSystem {
     scene: THREE.Scene,
     player: Player,
     enemies: readonly Enemy[],
+    combat: CombatSystem,
+    zones: ZoneSystem,
     events: EventBus<GameEvents>,
     terrain: Terrain,
   ) {
     this.scene = scene;
     this.player = player;
     this.enemies = enemies;
+    this.combat = combat;
+    this.zones = zones;
     this.events = events;
     this.terrain = terrain;
+    events.on('stage:entered', () => {
+      for (const projectile of [...this.active]) {
+        this.despawn(projectile);
+      }
+    });
   }
 
   /** Fires one projectile, `angle` radians off the target. */
@@ -67,7 +76,9 @@ export class ProjectileSystem {
         ? projectile.flyBack(clampedDt, this.player.position)
         : projectile.advance(clampedDt);
       this.leaveTrail(projectile, clampedDt);
-      this.applyHits(projectile, step);
+      if (!projectile.isLobbed) {
+        this.applyHits(projectile, step);
+      }
       if (projectile.alive) {
         this.endFlight(projectile);
       }
@@ -88,13 +99,20 @@ export class ProjectileSystem {
         this.events.emit('projectile:caught', projectile);
         this.despawn(projectile);
       }
-    } else if (projectile.isSpent) {
-      if (projectile.weapon.returnFlight) {
-        projectile.turnBack(position);
-      } else {
-        this.despawn(projectile);
-      }
+      return;
     }
+    if (!projectile.isSpent) {
+      return;
+    }
+    const { returnFlight, zone } = projectile.weapon;
+    if (returnFlight) {
+      projectile.turnBack(position);
+      return;
+    }
+    if (zone) {
+      this.land(projectile, zone);
+    }
+    this.despawn(projectile);
   }
 
   private leaveTrail(projectile: Projectile, dt: number): void {
@@ -111,37 +129,63 @@ export class ProjectileSystem {
 
   /** Damages the enemies on the last step's path until the projectile is used up. */
   private applyHits(projectile: Projectile, step: number): void {
-    const { weapon, hitPoint, damage, critChance, scale } = projectile;
+    const { weapon, hitPoint, direction, damage, scale } = projectile;
     let enemy = this.findFirstHit(projectile, step);
     while (enemy) {
       // The projectile itself may already be past the enemy at the end of the step.
-      hitPoint.copy(enemy.position).addScaledVector(projectile.direction, -enemy.radius);
+      hitPoint.copy(enemy.position).addScaledVector(direction, -enemy.radius);
       this.events.emit('weapon:impact', { weapon, position: hitPoint, scale });
       if (weapon.explosion) {
         this.explode(projectile, weapon.explosion);
         this.despawn(projectile);
         return;
       }
-      hitEnemy(enemy, damage, critChance);
+      this.combat.strike(enemy, { weapon, damage, direction });
+      projectile.hitEnemies.push(enemy);
+      if (weapon.bounce && this.bounce(projectile, weapon.bounce.range)) {
+        // The rest of the way is up to the next step.
+        return;
+      }
       if (projectile.remainingPierces === 0) {
         this.despawn(projectile);
         return;
       }
       projectile.remainingPierces--;
-      projectile.hitEnemies.push(enemy);
       enemy = this.findFirstHit(projectile, step);
     }
   }
 
   /** Damages everyone around the point of impact, including the enemy that was hit. */
   private explode(
-    { hitPoint, damage, critChance, scale }: Projectile,
+    { weapon, hitPoint, damage, scale }: Projectile,
     { radius, damageMultiplier, shake }: ExplosionDefinition,
   ): void {
     this.events.emit('camera:shake', shake);
-    forEachEnemyWithin(this.enemies, hitPoint, radius * scale, (enemy) =>
-      hitEnemy(enemy, damage * damageMultiplier, critChance),
-    );
+    this.combat.strikeAround(hitPoint, radius * scale, {
+      weapon,
+      damage: damage * damageMultiplier,
+    });
+  }
+
+  /** Breaks where it comes down, and leaves its puddle there. */
+  private land({ weapon, position, damage, scale }: Projectile, zone: ZoneDefinition): void {
+    this.events.emit('weapon:impact', { weapon, position, scale });
+    this.combat.strikeAround(position, zone.radius * scale, { weapon, damage });
+    this.zones.add(weapon, zone, position, damage, scale);
+  }
+
+  /** Returns whether there is anybody left to fly on to. */
+  private bounce(projectile: Projectile, range: number): boolean {
+    const { position, remainingBounces, hitEnemies } = projectile;
+    const target =
+      remainingBounces > 0
+        ? this.combat.findNearest(position, range, (enemy) => !hitEnemies.includes(enemy))
+        : null;
+    if (!target) {
+      return false;
+    }
+    projectile.bounce(target.position, range);
+    return true;
   }
 
   /**

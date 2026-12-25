@@ -37,21 +37,7 @@
   user-select: none;
 }
 
-/* Bars: the fill slides in from the left, without a new layout. */
-
-.bar {
-  position: relative;
-  box-sizing: border-box;
-  overflow: hidden;
-  background: #1c2321;
-  border: var(--px) solid var(--ink);
-}
-
-.bar__fill {
-  position: absolute;
-  inset: 0;
-  transition: transform 0.2s steps(6);
-}
+/* Bars */
 
 .bar--xp {
   position: absolute;
@@ -72,11 +58,8 @@
   background: linear-gradient(#ff8272 15%, #e0322b 15% 80%, #a81f22 80%);
 }
 
-.bar__label {
-  position: absolute;
-  inset: calc(-1 * var(--px)) 0 0;
-  font-weight: 700;
-  text-align: center;
+.bar--poisoned .bar__fill {
+  background: linear-gradient(#b9f77a 15%, #5fb83a 15% 80%, #3f8a2a 80%);
 }
 
 .hud__status {
@@ -93,6 +76,12 @@
   font-weight: 700;
 }
 
+.hud__weapons {
+  display: grid;
+  gap: calc(2 * var(--px));
+  justify-items: start;
+}
+
 .hud__timer {
   position: absolute;
   top: calc(12 * var(--px));
@@ -100,6 +89,21 @@
   font-size: var(--size-title);
   font-weight: 700;
   transform: translateX(-50%);
+}
+
+.hud__stage {
+  position: absolute;
+  top: calc(35 * var(--px));
+  left: 50%;
+  display: flex;
+  gap: calc(6 * var(--px));
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.hud__goal {
+  color: var(--gold);
+  font-weight: 700;
 }
 
 .hud__score {
@@ -160,6 +164,15 @@
   --accent: var(--gold);
 }
 
+.slot--synergy {
+  --accent: #ff8ad8;
+}
+
+.slot--empty {
+  background: rgb(5 7 14 / 45%);
+  border-color: rgb(233 228 209 / 30%);
+}
+
 .slot__count {
   position: absolute;
   right: calc(-2 * var(--px));
@@ -172,7 +185,7 @@
 
 .toasts {
   position: absolute;
-  top: calc(42 * var(--px));
+  top: calc(56 * var(--px));
   left: 50%;
   display: grid;
   gap: calc(4 * var(--px));
@@ -211,6 +224,61 @@
   font-size: calc(32 * var(--px));
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* What can be done right here */
+
+.prompt {
+  position: absolute;
+  bottom: 22%;
+  left: 50%;
+  display: grid;
+  gap: calc(4 * var(--px));
+  justify-items: center;
+  padding: calc(2 * var(--px)) calc(8 * var(--px)) calc(3 * var(--px));
+  text-shadow: var(--px) var(--px) 0 var(--ink);
+  white-space: nowrap;
+  background: var(--panel) padding-box;
+  border: calc(4 * var(--px)) solid transparent;
+  border-image: var(--frame-small) 7 / calc(7 * var(--px));
+  image-rendering: pixelated;
+  transform: translateX(-50%);
+}
+
+.bar--prompt {
+  width: calc(110 * var(--px));
+  height: calc(8 * var(--px));
+}
+
+.bar--prompt .bar__fill {
+  background: linear-gradient(#ffe89a 25%, #f0ab2c 25%);
+  transition: none;
+}
+
+/* Bosses */
+
+.boss-bar {
+  position: absolute;
+  bottom: calc(8 * var(--px));
+  left: 50%;
+  display: grid;
+  gap: calc(2 * var(--px));
+  justify-items: center;
+  transform: translateX(-50%);
+}
+
+.boss-bar__name {
+  color: #ff8272;
+  font-weight: 700;
+}
+
+.bar--boss {
+  width: calc(230 * var(--px));
+  height: calc(11 * var(--px));
+}
+
+.bar--boss .bar__fill {
+  background: linear-gradient(#ff9a5c 20%, #d8332b 20% 75%, #971d22 75%);
 }
 
 /* Skill */

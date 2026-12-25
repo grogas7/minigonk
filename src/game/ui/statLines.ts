@@ -1,12 +1,14 @@
 import type { PlayerStats } from '../core/PlayerStats';
 import type { StatId } from '../data/upgrades';
+import type { WeaponDefinition } from '../data/weapons';
 import { createElement } from './createElement';
 
 type Stats = Readonly<PlayerStats>;
 
 type StatLine = {
   readonly label: string;
-  readonly format: (stats: Stats) => string;
+  /** Some of them are about a weapon, and the others about the player. */
+  readonly format: (stats: Stats, weapon: WeaponDefinition) => string;
   /** Follows the value, but only the second one of a comparison. */
   readonly unit?: string;
 };
@@ -14,19 +16,30 @@ type StatLine = {
 const NOTHING = '–';
 
 const STAT_LINES: Readonly<Record<StatId, StatLine>> = {
-  weapon: { label: 'Silah', format: ({ weapon }) => weapon.name },
+  weapon: { label: 'Silah', format: (_, { name }) => name },
   damage: {
     label: 'Hasar',
-    format: ({ weapon, hitDamage }) => {
+    format: (stats, weapon) => {
       const explosion = weapon.kind === 'projectile' ? weapon.explosion : undefined;
-      return decimal(hitDamage * (explosion?.damageMultiplier ?? 1));
+      return decimal(stats.damageOf(weapon) * (explosion?.damageMultiplier ?? 1));
     },
   },
-  fireRate: { label: 'Atış Hızı', format: ({ fireRate }) => decimal(fireRate), unit: '/sn' },
-  range: { label: 'Menzil', format: ({ range }) => decimal(range), unit: ' m' },
+  fireRate: {
+    label: 'Atış Hızı',
+    format: (stats, weapon) => decimal(stats.fireRateOf(weapon)),
+    unit: '/sn',
+  },
+  range: {
+    label: 'Menzil',
+    format: (stats, weapon) => decimal(stats.rangeOf(weapon)),
+    unit: ' m',
+  },
   projectileCount: {
-    label: 'Mermi',
-    format: ({ projectileCount }) => (projectileCount > 0 ? `${projectileCount}` : NOTHING),
+    label: 'Adet',
+    format: (stats, weapon) => {
+      const count = stats.projectileCountOf(weapon);
+      return count > 0 ? `${count}` : NOTHING;
+    },
   },
   critChance: { label: 'Kritik Şans', format: ({ critChance }) => percent(critChance) },
   areaSize: { label: 'Boyut', format: ({ areaSize }) => percent(areaSize) },
@@ -47,21 +60,27 @@ const STAT_LINES: Readonly<Record<StatId, StatLine>> = {
 };
 
 /** One line per stat, with its value. */
-export function createStatList(ids: readonly StatId[], stats: Stats): HTMLSpanElement {
+export function createStatList(
+  ids: readonly StatId[],
+  stats: Stats,
+  weapon = stats.weapon,
+): HTMLSpanElement {
   return createList(ids, ({ format, unit = '' }) => [
-    createElement('span', 'stat-list__value', `${format(stats)}${unit}`),
+    createElement('span', 'stat-list__value', `${format(stats, weapon)}${unit}`),
   ]);
 }
 
-/** One line per stat, with its value before and after a change. */
+/** One line per stat, with its value before and after a change of the stats or the weapon. */
 export function createStatComparison(
   ids: readonly StatId[],
   before: Stats,
   after: Stats,
+  weaponBefore = before.weapon,
+  weaponAfter = after.weapon,
 ): HTMLSpanElement {
   return createList(ids, ({ format, unit = '' }) => {
-    const oldValue = format(before);
-    const newValue = format(after);
+    const oldValue = format(before, weaponBefore);
+    const newValue = format(after, weaponAfter);
     if (oldValue === newValue) {
       return [createElement('span', 'stat-list__value', `${newValue}${unit}`)];
     }

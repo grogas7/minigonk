@@ -3,6 +3,7 @@ import { setGlowTint } from './glow';
 import type { GlowingMaterial } from './glow';
 
 const tint = new THREE.Color();
+const factorColor = new THREE.Color();
 
 /** Briefly shows a whole entity in a single glowing color. */
 export class HitFlash {
@@ -46,9 +47,10 @@ export class HitFlash {
     }
   }
 
-  /** Changes the glow that the materials have outside of a flash. */
-  setGlow(color: number, intensity: number): void {
+  /** Changes the glow that the materials have outside of a flash, and a factor on their colors. */
+  setGlow(color: number, intensity: number, factor = 0xffffff): void {
     setGlowTint(tint, color, intensity);
+    tint.multiply(factorColor.set(factor));
     this.materials.forEach((material, index) => {
       const original = this.originals[index];
       if (original) {

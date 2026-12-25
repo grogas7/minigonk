@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Layout } from '../core/createLayout';
 import type { Terrain } from '../core/Terrain';
 import { PROP_CUTAWAY, PROPS } from '../data/arena';
 import { PROP_LOD } from '../data/graphics';
 import type { Cutaway } from './Cutaway';
 import { dissolveInDistance } from './dissolve';
 import { LodInstances } from './LodInstances';
+import { placeCliffRocks } from './placeCliffRocks';
 import { placeProps } from './placeProps';
 import { PropShape } from './PropInstances';
 import { simplifyShape } from './simplifyShape';
@@ -25,11 +27,17 @@ export class ArenaProps {
   private readonly instances: LodInstances[] = [];
   private readonly disposables: { dispose(): void }[] = [];
 
-  constructor(assets: AssetLoader, terrain: Terrain, cutaway: Cutaway) {
+  constructor(assets: AssetLoader, terrain: Terrain, layout: Layout, cutaway: Cutaway) {
+    const { rock } = layout.scenery;
     const obstacles: Obstacle[] = [];
-    for (const [id, placements] of placeProps(terrain)) {
-      const { color, topColor, collisionRadius, isTall } = PROPS[id];
-      const shape = new PropShape(assets, id, color, topColor);
+    const all = [...placeProps(terrain, layout), ...placeCliffRocks(terrain, layout)];
+    for (const [id, placements] of all) {
+      const { model, color, isRock, isOvergrown, collisionRadius, isTall } = PROPS[id];
+      const shape = new PropShape(assets, model, {
+        color,
+        tint: isRock ? rock.tint : undefined,
+        cover: isOvergrown ? rock.cover : undefined,
+      });
       if (isTall) {
         cutaway.applyToProp(shape.material, PROP_CUTAWAY);
       }

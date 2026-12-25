@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import type { PlatformDefinition } from '../data/arena';
+import type { Terrain } from '../core/Terrain';
 import {
   ATTACK_RANGE_TOLERANCE,
+  CLIMB_EFFORT,
   ENEMY_ATTACK_DURATION,
   ENEMY_SEPARATION,
-  MELEE_REACH_HEIGHT,
-  ORBIT_LEAD,
-  ORBIT_MARGIN,
+  ROLL_ACCELERATION,
+  WEAVE_FREQUENCY,
 } from '../data/enemies';
 import type { RangedAttack } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
@@ -17,6 +17,8 @@ import type { SpatialHash } from './SpatialHash';
 const MAX_DT = 1 / 30;
 /** From the beginning of an attack until its blow lands or its projectile leaves. */
 const ATTACK_LEAD = ENEMY_ATTACK_DURATION / 2; // Seconds.
+/** Those who weave go straight for the player from here on, or they would miss. */
+const WEAVE_END_DISTANCE = 3; // Units.
 
 /** Steers the enemies, keeps them apart, and lets the ranged ones shoot. */
 export class EnemyAISystem {
@@ -27,6 +29,7 @@ export class EnemyAISystem {
   private readonly enemyHash: SpatialHash<Enemy>;
   private readonly player: Player;
   private readonly projectiles: EnemyProjectileSystem;
+  private readonly terrain: Terrain;
   /** The middle of the player's body on the surface below, so that jumping does not raise the aim. */
   private readonly aim = new THREE.Vector3();
   /** Reused by every search. */
@@ -37,11 +40,13 @@ export class EnemyAISystem {
     enemyHash: SpatialHash<Enemy>,
     player: Player,
     projectiles: EnemyProjectileSystem,
+    terrain: Terrain,
   ) {
     this.enemies = enemies;
     this.enemyHash = enemyHash;
     this.player = player;
     this.projectiles = projectiles;
+    this.terrain = terrain;
   }
 
   update(dt: number): void {
@@ -53,7 +58,7 @@ export class EnemyAISystem {
       return;
     }
     const clampedDt = Math.min(dt, MAX_DT);
-    const { position, groundLevel, platform, radius, stats } = this.player;
+    const { position, groundLevel, radius, stats } = this.player;
     const speedMultiplier = stats.enemySpeed * this.speedMultiplier;
     this.aim.set(position.x, groundLevel + radius, position.z);
 
@@ -61,15 +66,19 @@ export class EnemyAISystem {
       const { ranged } = enemy.definition;
       enemy.speedMultiplier = speedMultiplier;
       const maxStep = enemy.speed * clampedDt;
-      enemy.orbitedPlatform = null;
-      if (ranged) {
+      if (enemy.isBusy) {
+        // BossSystem has already moved it.
+      } else if (ranged) {
         this.keepRange(enemy, ranged, maxStep);
         this.attack(enemy, ranged, clampedDt);
-      } else if (platform && groundLevel - enemy.groundLevel > MELEE_REACH_HEIGHT) {
-        this.orbit(enemy, platform, maxStep);
       } else {
         enemy.goal.copy(position);
-        this.approachGoal(enemy, maxStep);
+        if (enemy.definition.isRolling) {
+          this.roll(enemy, clampedDt);
+        } else {
+          this.weave(enemy, clampedDt);
+          this.approachGoal(enemy, maxStep);
+        }
         this.swing(enemy);
       }
       this.enemyHash.place(enemy, enemy.position.x, enemy.position.z, enemy.radius);
@@ -122,9 +131,43 @@ export class EnemyAISystem {
     }
     // Capped so that a fast enemy cannot overshoot and jitter.
     const step = Math.min(maxStep, distance) / distance;
-    enemy.position.x += dx * step;
-    enemy.position.z += dz * step;
+    this.step(enemy, dx * step, dz * step);
     enemy.face(dx, dz);
+  }
+
+  /** Moves the goal to the side and back, so that the way there becomes a wavy line. */
+  private weave(enemy: Enemy, dt: number): void {
+    const { weave } = enemy.definition;
+    if (!weave) {
+      return;
+    }
+    enemy.weavePhase += WEAVE_FREQUENCY * Math.PI * 2 * dt;
+    const dx = enemy.goal.x - enemy.position.x;
+    const dz = enemy.goal.z - enemy.position.z;
+    if (dx * dx + dz * dz < WEAVE_END_DISTANCE * WEAVE_END_DISTANCE) {
+      return;
+    }
+    const angle = Math.sin(enemy.weavePhase) * weave;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    enemy.goal.x = enemy.position.x + dx * cos + dz * sin;
+    enemy.goal.z = enemy.position.z + dz * cos - dx * sin;
+  }
+
+  /** Speeds up toward the goal, but keeps its momentum. */
+  private roll(enemy: Enemy, dt: number): void {
+    const { velocity, position, goal, speed } = enemy;
+    const dx = goal.x - position.x;
+    const dz = goal.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 0) {
+      const change = (speed * ROLL_ACCELERATION * dt) / distance;
+      velocity.x += dx * change;
+      velocity.z += dz * change;
+    }
+    velocity.clampLength(0, speed);
+    this.step(enemy, velocity.x * dt, velocity.z * dt);
+    enemy.face(velocity.x, velocity.z);
   }
 
   /** Begins to strike in time for the next contact hit, which CollisionSystem applies. */
@@ -138,19 +181,22 @@ export class EnemyAISystem {
     }
   }
 
-  /** Circles the platform of a player out of reach, by following a point ahead on the circle. */
-  private orbit(enemy: Enemy, platform: PlatformDefinition, maxStep: number): void {
-    enemy.orbitedPlatform = platform;
-    const { x, z, width, depth } = platform;
-    const orbitRadius = Math.hypot(width, depth) / 2 + enemy.radius + ORBIT_MARGIN;
-    const angle =
-      Math.atan2(enemy.position.x - x, enemy.position.z - z) + ORBIT_LEAD * enemy.orbitDirection;
-    enemy.goal.set(
-      x + Math.sin(angle) * orbitRadius,
-      enemy.position.y,
-      z + Math.cos(angle) * orbitRadius,
-    );
-    this.approachGoal(enemy, maxStep);
+  /**
+   * Moves an enemy by this much, or by less on a slope: they climb every cliff, so that nobody is
+   * safe from them on a hill, but it takes them a while.
+   */
+  private step(enemy: Enemy, dx: number, dz: number): void {
+    const { position } = enemy;
+    let share = 1;
+    const distance = Math.hypot(dx, dz);
+    if (!enemy.canFly && distance > 0) {
+      const { x, z } = position;
+      const rise = this.terrain.getHeightAt(x + dx, z + dz) - this.terrain.getHeightAt(x, z);
+      const effort = rise > 0 ? CLIMB_EFFORT : 1;
+      share = 1 / Math.hypot(1, (rise / distance) * effort);
+    }
+    position.x += dx * share;
+    position.z += dz * share;
   }
 
   private keepRange(enemy: Enemy, ranged: RangedAttack, maxStep: number): void {
@@ -170,8 +216,7 @@ export class EnemyAISystem {
       enemy.position.z + dz * direction,
     );
     const step = Math.max(-maxStep, Math.min(maxStep, gap)) / distance;
-    enemy.position.x += dx * step;
-    enemy.position.z += dz * step;
+    this.step(enemy, dx * step, dz * step);
     enemy.face(dx, dz);
   }
 

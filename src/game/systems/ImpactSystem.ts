@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { Slope, Terrain } from '../core/Terrain';
 import { MAX_IMPACT_LIGHTS } from '../data/effects';
-import type { LightEffect } from '../data/effects';
+import type { ImpactEffect, LightEffect } from '../data/effects';
 import type { GameEvents } from '../entities/GameEvents';
 
 const MAX_DT = 1 / 30;
@@ -81,14 +81,15 @@ export class ImpactSystem {
       SHOCKWAVE_VERTEX,
       SHOCKWAVE_FRAGMENT,
     );
-    events.on('weapon:impact', ({ weapon, position, scale = 1 }) => {
-      const { flash, shockwave } = weapon.impact;
-      if (flash) {
-        this.flashes.add(flash, weapon.color, scale)?.position.copy(position);
-      }
-      if (shockwave) {
-        this.addShockwave(shockwave, weapon.color, scale, position);
-      }
+    events.on('weapon:impact', ({ weapon, position, scale }) => {
+      this.show(weapon.impact, weapon.color, position, scale);
+    });
+    events.on('blast:caused', ({ effect, color, position, scale }) => {
+      this.show(effect, color, position, scale);
+    });
+    events.on('stage:entered', () => {
+      this.flashes.clear();
+      this.shockwaves.clear();
     });
   }
 
@@ -101,6 +102,20 @@ export class ImpactSystem {
   dispose(): void {
     this.flashes.dispose();
     this.shockwaves.dispose();
+  }
+
+  private show(
+    { flash, shockwave }: ImpactEffect,
+    color: number,
+    position: Readonly<THREE.Vector3>,
+    scale = 1,
+  ): void {
+    if (flash) {
+      this.flashes.add(flash, color, scale)?.position.copy(position);
+    }
+    if (shockwave) {
+      this.addShockwave(shockwave, color, scale, position);
+    }
   }
 
   /** Lies on the slope below the impact. */
@@ -176,6 +191,12 @@ class LightPool {
     light.timeLeft = duration;
     this.active.push(light);
     return light;
+  }
+
+  clear(): void {
+    this.pool.push(...this.active);
+    this.active.length = 0;
+    this.mesh.count = 0;
   }
 
   update(dt: number): void {

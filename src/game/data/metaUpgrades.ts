@@ -36,7 +36,6 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
     costMultiplier: 2,
     apply: (stats, level) => {
       stats.maxHp += 15 * level;
-      stats.hp += 15 * level;
     },
   },
   {

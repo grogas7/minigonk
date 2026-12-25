@@ -1,70 +1,118 @@
 import type { EventBus } from '../core/EventBus';
 import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
-import { EXTRA_PROJECTILE_ANGLE } from '../data/weapons';
-import type { ProjectileWeapon } from '../data/weapons';
-import type { Enemy } from '../entities/Enemy';
+import { EXTRA_PROJECTILE_ANGLE, MAGIC_MISSILE } from '../data/weapons';
+import type { ProjectileWeapon, WeaponDefinition } from '../data/weapons';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 import type { AuraSystem } from './AuraSystem';
+import type { CombatSystem } from './CombatSystem';
+import type { LightningSystem } from './LightningSystem';
+import type { MineSystem } from './MineSystem';
 import type { ProjectileSystem } from './ProjectileSystem';
 
 const MAX_DT = 1 / 30;
 
-/**
- * Fires the player's weapon at the nearest enemy in range, or lets their aura pulse. Also evolves
- * the weapon on level-ups.
- */
+/** Whatever carries out what the weapons do. Whirls need no trigger, see `OrbitSystem`. */
+export type WeaponSystems = {
+  readonly projectiles: ProjectileSystem;
+  readonly auras: AuraSystem;
+  readonly mines: MineSystem;
+  readonly lightning: LightningSystem;
+};
+
+/** Uses the player's weapons, each at its own pace, and evolves them on level-ups. */
 export class WeaponSystem {
   private readonly player: Player;
-  private readonly enemies: readonly Enemy[];
-  private readonly projectileSystem: ProjectileSystem;
-  private readonly auraSystem: AuraSystem;
-  private cooldown = 0;
+  private readonly combat: CombatSystem;
+  private readonly systems: WeaponSystems;
+  /** Seconds until each weapon can be used again. */
+  private readonly cooldowns = new Map<WeaponDefinition, number>();
+  /** Of all weapons together, for the magic missiles. */
+  private shots = 0;
 
   constructor(
     player: Player,
-    enemies: readonly Enemy[],
-    projectileSystem: ProjectileSystem,
-    auraSystem: AuraSystem,
+    combat: CombatSystem,
+    systems: WeaponSystems,
     events: EventBus<GameEvents>,
   ) {
     this.player = player;
-    this.enemies = enemies;
-    this.projectileSystem = projectileSystem;
-    this.auraSystem = auraSystem;
+    this.combat = combat;
+    this.systems = systems;
     events.on('player:levelup', this.evolveIfReady);
   }
 
   update(dt: number): void {
-    this.cooldown -= Math.min(dt, MAX_DT);
-    if (this.cooldown > 0) {
-      return;
-    }
-    const { stats, position, weapon } = this.player;
-    if (weapon.kind === 'aura') {
-      // Pulses without a target too, so that it is always seen to be active.
-      if (this.auraSystem.pulse(weapon)) {
-        this.player.attack();
+    const step = Math.min(dt, MAX_DT);
+    const { stats } = this.player;
+    for (const weapon of stats.weapons) {
+      const cooldown = (this.cooldowns.get(weapon) ?? 0) - step;
+      if (cooldown > 0) {
+        this.cooldowns.set(weapon, cooldown);
+      } else {
+        // Added rather than assigned, so the frame overshoot does not slow the rate. Without a
+        // target it stays ready, without banking the idle time as extra shots.
+        const wasUsed = this.use(weapon);
+        this.cooldowns.set(weapon, wasUsed ? cooldown + 1 / stats.fireRateOf(weapon) : 0);
       }
-      this.cooldown += 1 / stats.fireRate;
-      return;
     }
-    const target = this.findNearestEnemy(stats.range);
-    if (!target) {
-      // Stay ready, without banking the idle time as extra shots.
-      this.cooldown = 0;
-      return;
-    }
-    const { projectileCount } = stats;
-    for (let i = 0; i < projectileCount; i++) {
-      const angle = fanAngle(weapon, i, projectileCount);
-      this.projectileSystem.spawn(weapon, stats, position, target.position, angle);
-    }
-    this.player.attack();
-    // Added rather than assigned, so the frame overshoot does not slow the rate.
-    this.cooldown += 1 / stats.fireRate;
   }
 
+  /** Returns whether there was a reason to use it. */
+  private use(weapon: WeaponDefinition): boolean {
+    const { stats, position } = this.player;
+    if (weapon.kind === 'orbit') {
+      return false;
+    }
+    if (weapon.kind === 'aura') {
+      // Pulses without a target too, so that it is always seen to be active.
+      if (this.systems.auras.pulse(weapon)) {
+        this.finishShot(weapon);
+      }
+      return true;
+    }
+    const target = this.combat.findNearest(position, stats.rangeOf(weapon));
+    if (!target) {
+      return false;
+    }
+    switch (weapon.kind) {
+      case 'projectile':
+        this.fire(weapon, target.position);
+        break;
+      case 'chain':
+        this.systems.lightning.strike(weapon, target);
+        break;
+      case 'mine':
+        this.systems.mines.drop(weapon);
+    }
+    this.finishShot(weapon);
+    return true;
+  }
+
+  private fire(weapon: ProjectileWeapon, target: Player['position']): void {
+    const { stats, position } = this.player;
+    const count = stats.projectileCountOf(weapon);
+    for (let i = 0; i < count; i++) {
+      const angle = fanAngle(weapon, i, count);
+      this.systems.projectiles.spawn(weapon, stats, position, target, angle);
+    }
+  }
+
+  /** Moves the arms, and lets a magic missile follow if it is its turn. */
+  private finishShot(weapon: WeaponDefinition): void {
+    const { stats, position } = this.player;
+    this.player.attack(weapon);
+    this.shots++;
+    if (stats.magicShotInterval === 0 || this.shots % stats.magicShotInterval !== 0) {
+      return;
+    }
+    const target = this.combat.findNearest(position, stats.rangeOf(MAGIC_MISSILE));
+    if (target) {
+      this.systems.projectiles.spawn(MAGIC_MISSILE, stats, position, target.position, 0);
+    }
+  }
+
+  /** One at a time, because every level only shows a single evolution. */
   private readonly evolveIfReady = (): void => {
     const { player } = this;
     const evolution = WEAPON_EVOLUTIONS.find((candidate) => player.stats.canEvolve(candidate));
@@ -72,22 +120,6 @@ export class WeaponSystem {
       player.evolveWeapon(evolution);
     }
   };
-
-  private findNearestEnemy(range: number): Enemy | null {
-    const origin = this.player.position;
-    let nearest: Enemy | null = null;
-    let nearestDistanceSq = range * range;
-    for (const enemy of this.enemies) {
-      const dx = enemy.position.x - origin.x;
-      const dz = enemy.position.z - origin.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (distanceSq <= nearestDistanceSq) {
-        nearest = enemy;
-        nearestDistanceSq = distanceSq;
-      }
-    }
-    return nearest;
-  }
 }
 
 /** The direction of one projectile of a shot, in radians off the target. */

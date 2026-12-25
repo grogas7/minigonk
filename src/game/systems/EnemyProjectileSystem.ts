@@ -6,7 +6,7 @@ import {
   ENEMY_PROJECTILE_RADIUS,
   MAX_ENEMY_PROJECTILES,
 } from '../data/enemies';
-import type { RangedAttack } from '../data/enemies';
+import type { EnemyShot } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyProjectile } from '../entities/EnemyProjectile';
 import type { GameEvents } from '../entities/GameEvents';
@@ -35,6 +35,7 @@ export class EnemyProjectileSystem {
 
   constructor(scene: THREE.Scene, events: EventBus<GameEvents>) {
     this.events = events;
+    events.on('stage:entered', this.clear);
     this.mesh.count = 0;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // The bounds would have to be recomputed every frame.
@@ -47,14 +48,20 @@ export class EnemyProjectileSystem {
     return this.active;
   }
 
-  spawn(attack: RangedAttack, shooter: Enemy, target: Readonly<THREE.Vector3>): void {
-    if (this.active.length >= MAX_ENEMY_PROJECTILES) {
-      return;
+  /**
+   * Fires all projectiles of one shot, spread evenly around the direction of the target. `turn`
+   * leads them past it.
+   */
+  spawn(shot: EnemyShot, shooter: Enemy, target: Readonly<THREE.Vector3>, turn = 0): void {
+    const { count = 1, spread = 0 } = shot;
+    // In a full circle, the last one would fly the same way as the first.
+    const step = spread / (spread < Math.PI * 2 ? Math.max(1, count - 1) : count);
+    for (let i = 0; i < count && this.active.length < MAX_ENEMY_PROJECTILES; i++) {
+      const projectile = this.pool.pop() ?? new EnemyProjectile();
+      projectile.reset(shot, shooter, target, turn + (i - (count - 1) / 2) * step);
+      this.active.push(projectile);
+      this.events.emit('enemy:fired', projectile);
     }
-    const projectile = this.pool.pop() ?? new EnemyProjectile();
-    projectile.reset(attack, shooter, target);
-    this.active.push(projectile);
-    this.events.emit('enemy:fired', projectile);
   }
 
   /** Ends the flight of a projectile that hit something. */
@@ -82,6 +89,12 @@ export class EnemyProjectileSystem {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+
+  private readonly clear = (): void => {
+    this.pool.push(...this.active);
+    this.active.length = 0;
+    this.mesh.count = 0;
+  };
 
   dispose(): void {
     this.mesh.dispose();

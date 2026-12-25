@@ -1,18 +1,16 @@
 import * as THREE from 'three';
-import { distanceToRect } from '../core/Terrain';
+import type { Layout } from '../core/createLayout';
 import type { Terrain } from '../core/Terrain';
 import {
   ARENA_SIZE,
   LANDMARK_CLEARANCE,
   LANDMARK_SIZES,
-  LANDMARKS,
   PROP_GAP,
-  PROP_GROUPS,
-  PROP_SEED,
+  PROP_MAX_SLOPE,
   PROP_SPAWN_CLEARANCE,
   PROPS,
 } from '../data/arena';
-import type { PropDefinition, PropGroup, PropId } from '../data/arena';
+import type { LandmarkDefinition, PropDefinition, PropGroup, PropId } from '../data/arena';
 import { PLAYER_START } from '../data/player';
 import { SpatialHash } from '../systems/SpatialHash';
 import type { PropPlacement } from './PropInstances';
@@ -23,8 +21,8 @@ const MAX_GROUP_TRIES = 600;
 const MEMBER_TRIES = 24;
 /** How much farther than necessary neighbors in a group stand apart at most, as a factor. */
 const MAX_LOOSENESS = 1.3;
-/** No two props need more space between them than this. */
-const MAX_SEPARATION = Math.max(PROP_GAP, ...PROP_GROUPS.map(({ separation = 0 }) => separation));
+/** Of the ground whose slope decides whether something grows on it. */
+const SLOPE_RADIUS = 0.9; // Units.
 /** Sunk into the ground, which is not quite even below the prop. */
 const SINK = 0.05; // Units.
 
@@ -51,6 +49,12 @@ class Spots {
   private readonly hash = new SpatialHash<Spot>();
   /** Reused by every search. */
   private readonly nearby: Spot[] = [];
+  /** No two props need more space between them than this. */
+  private readonly maxSeparation: number;
+
+  constructor(groups: readonly PropGroup[]) {
+    this.maxSeparation = Math.max(PROP_GAP, ...groups.map(({ separation = 0 }) => separation));
+  }
 
   add(spot: Spot): void {
     this.all.push(spot);
@@ -59,19 +63,26 @@ class Spots {
 
   /** Everyone who could be too close to this spot. Only valid until the next call. */
   near(spot: Spot): readonly Spot[] {
-    return this.hash.query(spot.x, spot.z, radiusOf(spot) + MAX_SEPARATION, this.nearby);
+    return this.hash.query(spot.x, spot.z, radiusOf(spot) + this.maxSeparation, this.nearby);
   }
 }
 
-/** Spreads the groups of props over the arena. The result is the same every time. */
-export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
+/** The ground with everything on it that keeps the props away. */
+type Site = { readonly terrain: Terrain; readonly landmarks: readonly LandmarkDefinition[] };
+
+/** Spreads the groups of props over the arena. The result is the same for every layout. */
+export function placeProps(
+  terrain: Terrain,
+  { seed, scenery, landmarks, structures }: Layout,
+): Map<PropId, PropPlacement[]> {
   // Seeds the generator; the calls without an argument continue its sequence.
-  THREE.MathUtils.seededRandom(PROP_SEED);
-  const spots = new Spots();
-  for (const kind of PROP_GROUPS) {
+  THREE.MathUtils.seededRandom(seed);
+  const site: Site = { terrain, landmarks: [...landmarks, ...structures] };
+  const spots = new Spots(scenery.propGroups);
+  for (const kind of scenery.propGroups) {
     for (let i = 0; i < kind.count; i++) {
       for (let attempt = 0; attempt < MAX_GROUP_TRIES; attempt++) {
-        const members = growGroup(kind, spots, terrain);
+        const members = growGroup(kind, spots, site);
         if (members) {
           members.forEach((member) => spots.add(member));
           break;
@@ -99,20 +110,20 @@ export function placeProps(terrain: Terrain): Map<PropId, PropPlacement[]> {
 }
 
 /** A group around a random spot, or null if there is not enough space for its smallest size. */
-function growGroup(kind: PropGroup, others: Spots, terrain: Terrain): Spot[] | null {
+function growGroup(kind: PropGroup, others: Spots, site: Site): Spot[] | null {
   const group: Group = { kind };
   const half = ARENA_SIZE / 2;
   const { beside } = kind;
   const center = beside
     ? createSpotBeside(pick(others.all.filter(({ id }) => beside.includes(id))), group)
     : createSpot(group, random(-half, half), random(-half, half));
-  if (!center || !isFree(center, others.near(center), terrain)) {
+  if (!center || !isFree(center, others.near(center), site)) {
     return null;
   }
   const members = [center];
   const size = Math.floor(random(kind.minSize, kind.maxSize + 1));
   while (members.length < size) {
-    const next = findNextSpot(center, members, others, terrain);
+    const next = findNextSpot(center, members, others, site);
     if (!next) {
       break;
     }
@@ -126,7 +137,7 @@ function findNextSpot(
   center: Spot,
   members: readonly Spot[],
   others: Spots,
-  terrain: Terrain,
+  site: Site,
 ): Spot | null {
   let best: Spot | null = null;
   let bestDistance = Infinity;
@@ -144,8 +155,8 @@ function findNextSpot(
     const centerDistance = Math.hypot(x - center.x, z - center.z);
     if (
       centerDistance < bestDistance &&
-      isFree(spot, members, terrain) &&
-      isFree(spot, others.near(spot), terrain)
+      isFree(spot, members, site) &&
+      isFree(spot, others.near(spot), site)
     ) {
       best = spot;
       bestDistance = centerDistance;
@@ -189,9 +200,10 @@ function createSpot(group: Group, x: number, z: number): Spot | null {
   };
 }
 
-function isFree(spot: Spot, others: readonly Spot[], terrain: Terrain): boolean {
+function isFree(spot: Spot, others: readonly Spot[], { terrain, landmarks }: Site): boolean {
   const { x, z, footprint, collisionRadius, group } = spot;
   const { minGround = -Infinity, maxGround = Infinity, isGroundCover = false } = group.kind;
+  const { maxSlope = PROP_MAX_SLOPE } = group.kind;
   const gap = collisionRadius === null ? 0 : PROP_GAP;
   if (Math.max(Math.abs(x), Math.abs(z)) > ARENA_SIZE / 2 - footprint - gap) {
     return false;
@@ -200,24 +212,29 @@ function isFree(spot: Spot, others: readonly Spot[], terrain: Terrain): boolean 
   if (ground < minGround || ground > maxGround) {
     return false;
   }
-  if (!isGroundCover && isInClearing(x, z, footprint)) {
+  if (terrain.getSteepnessAt(x, z, SLOPE_RADIUS) > maxSlope) {
     return false;
   }
-  return (
-    terrain.surfaces.every((surface) => distanceToRect(surface, x, z) >= footprint + gap) &&
-    others.every((other) => {
-      const dx = x - other.x;
-      const dz = z - other.z;
-      return dx * dx + dz * dz >= spacingBetween(spot, other) ** 2;
-    })
-  );
+  if (!isGroundCover && isInClearing(x, z, footprint, landmarks)) {
+    return false;
+  }
+  return others.every((other) => {
+    const dx = x - other.x;
+    const dz = z - other.z;
+    return dx * dx + dz * dz >= spacingBetween(spot, other) ** 2;
+  });
 }
 
 /** Whether something this wide would reach into the space around the start or a landmark. */
-function isInClearing(x: number, z: number, footprint: number): boolean {
+function isInClearing(
+  x: number,
+  z: number,
+  footprint: number,
+  landmarks: readonly LandmarkDefinition[],
+): boolean {
   return (
     Math.hypot(x - PLAYER_START.x, z - PLAYER_START.z) < PROP_SPAWN_CLEARANCE + footprint ||
-    LANDMARKS.some(
+    landmarks.some(
       (landmark) =>
         Math.hypot(x - landmark.x, z - landmark.z) <
         LANDMARK_SIZES[landmark.kind].radius + LANDMARK_CLEARANCE + footprint,

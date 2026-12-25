@@ -1,3 +1,6 @@
+import { ITEM_ICONS } from './itemIcons';
+import { WEAPON_ICONS } from './weaponIcons';
+
 /** The colors of the drawings below, by the characters that stand for them. */
 export const ICON_COLORS: Readonly<Record<string, number>> = {
   k: 0x1b1722, // Ink.
@@ -81,44 +84,6 @@ const HEART: readonly string[] = [
   '................',
 ];
 
-const CROSSBOW: readonly string[] = [
-  '.......ww.......',
-  '......wwSS......',
-  '..sss..nN..SSS..',
-  '.sssSSSnNSSSSSd.',
-  'sssS...nN...SSdd',
-  'sS.....nN.....dd',
-  's.e....nN....e.d',
-  '...ee..nN..ee...',
-  '.....eennee.....',
-  '.....NnnnNN.....',
-  '......nnNN......',
-  '......nnNN......',
-  '......nnNNyy....',
-  '......nnNN.y....',
-  '.....nnnNNNy....',
-  '.....NNNNNN.....',
-];
-
-const BLASTER: readonly string[] = [
-  '................',
-  '................',
-  '....SSSSSS......',
-  '..SSssssssSSS.c.',
-  '.SsswwssssssSScc',
-  '.SsCcCcCcsssSSwc',
-  '.SsCcCcCcsssSSwc',
-  '.SssssssssssSScc',
-  '..SSSSSSSSSSd.c.',
-  '..dSSSd..Sd.....',
-  '..dSSd.d.dd.....',
-  '..dSSd.ddd......',
-  '..dSSdd.........',
-  '..dSSd..........',
-  '..dddd..........',
-  '................',
-];
-
 function book(
   cover: number,
   shade: number,
@@ -127,7 +92,66 @@ function book(
   return { rows: BOOK, emblem, colors: { a: cover, A: shade } };
 }
 
+const WIZARD: readonly string[] = [
+  '.........PP.....',
+  '.......PPpP.....',
+  '......PppP......',
+  '.....PppppP.....',
+  '.....PppppP.....',
+  '....PppppppP....',
+  '....yyyyyyyY....',
+  '.PPPPPPPPPPPPPP.',
+  '...PtkttttkTP...',
+  '....tkttttkT....',
+  '....eetttTeE....',
+  '...eeeetTeeEE...',
+  '...eeeeeeeeEE...',
+  '....eeeeeeEE....',
+  '.....eeeeEE.....',
+  '.......eE.......',
+];
+
+const ROGUE: readonly string[] = [
+  '.......Gg.......',
+  '......GggG......',
+  '....GGgggGGG....',
+  '...GggggggggG...',
+  '..GgggGGGGgggG..',
+  '..GggGkkkkGggG..',
+  '.GggGkkkkkkGggG.',
+  '.GggkwwkkwwkggG.',
+  '.GggkkwkkwkkggG.',
+  '.GggRRRRRRRRggG.',
+  '.GggGRRRRRRGggG.',
+  '..GggGRRRRGggG..',
+  '..GgggGGGGgggG..',
+  '.GGgggggggggGGG.',
+  'GgggGgggggGggggG',
+  'GGGGGGGGGGGGGGGG',
+];
+
+const KEY: readonly string[] = [
+  '................',
+  '..yyyyy.........',
+  '.yywwyyY........',
+  'yywyyyyYY.......',
+  'yyy..yyYY.......',
+  'yyy..yyYY.......',
+  'yyyyyyyYY.......',
+  '.yyyyyYYyy......',
+  '..YYYYY.yyy.....',
+  '.........yyy....',
+  '..........yyy...',
+  '.........YYyyy..',
+  '..........Y.yyy.',
+  '...........YYyyy',
+  '............Y.YY',
+  '................',
+];
+
 export type IconId =
+  | keyof typeof WEAPON_ICONS
+  | keyof typeof ITEM_ICONS
   | 'tome-damage'
   | 'tome-fire-rate'
   | 'tome-crit'
@@ -138,14 +162,6 @@ export type IconId =
   | 'tome-range'
   | 'tome-luck'
   | 'tome-vampire'
-  | 'aura'
-  | 'firestaff'
-  | 'shuriken'
-  | 'crossbow'
-  | 'blaster'
-  | 'plasma-blaster'
-  | 'dragon-crossbow'
-  | 'banana'
   | 'drumstick'
   | 'boots'
   | 'ruby'
@@ -164,15 +180,44 @@ export type IconId =
   | 'knight'
   | 'wizard'
   | 'rogue'
+  | 'berserker'
+  | 'sorcerer'
+  | 'assassin'
   | 'sword'
   | 'heart'
   | 'coins'
+  | 'forest'
+  | 'desert'
+  | 'graveyard'
+  | 'portal'
+  | 'storm'
+  | 'moai'
+  | 'golden-key'
+  | 'grave-key'
+  | 'cage'
+  | 'microwave'
+  | 'bush'
+  | 'temple'
+  | 'mushroom'
+  | 'oasis'
+  | 'pyramid'
+  | 'crypt'
+  | 'crown'
+  | 'fist'
+  | 'chest'
+  | 'dice'
+  | 'two-weapons'
   | 'coin'
   | 'skull'
   | 'clock'
-  | 'star';
+  | 'star'
+  | 'lock'
+  | 'check'
+  | 'flag';
 
 export const ICONS: Readonly<Record<IconId, IconDefinition>> = {
+  ...WEAPON_ICONS,
+  ...ITEM_ICONS,
   'tome-damage': book(0xc9382f, 0x7d1f2b, [
     'w.....w',
     'sw...ws',
@@ -264,108 +309,6 @@ export const ICONS: Readonly<Record<IconId, IconDefinition>> = {
     '.......',
   ]),
 
-  aura: {
-    rows: [
-      '.......yy.......',
-      '.......yy.......',
-      '..yy........yy..',
-      '..yy.oooooo.yy..',
-      '....ooyyyyoo....',
-      '...ooywwwwyoo...',
-      '...oyww..wwyo...',
-      'yy.oyw....wyo.yy',
-      'yy.oyw....wyo.yy',
-      '...oyww..wwyo...',
-      '...ooywwwwyoo...',
-      '....ooyyyyoo....',
-      '..yy.oooooo.yy..',
-      '..yy........yy..',
-      '.......yy.......',
-      '.......yy.......',
-    ],
-  },
-  firestaff: {
-    rows: [
-      '...........r....',
-      '..........rr....',
-      '.........rro..r.',
-      '........rroorrr.',
-      '........rooyorr.',
-      '........royyyor.',
-      '........roywyor.',
-      '........Yroyor..',
-      '.......YnYrrr...',
-      '......nN.Y......',
-      '.....nN.........',
-      '....nN..........',
-      '...nN...........',
-      '..nN............',
-      '.YN.............',
-      '.YY.............',
-    ],
-  },
-  shuriken: {
-    rows: [
-      '.......s........',
-      '.......ss.......',
-      '.......sS.......',
-      '......ssSS......',
-      '......ssSS......',
-      '.....sssSSS..ss.',
-      '..sssssssSSSSSss',
-      '.ssssssk.dSSSSd.',
-      '.sSSSSd.kssssss.',
-      'ssSSSSSssssssd..',
-      '.SS..SSSssd.....',
-      '......SSss......',
-      '......SSss......',
-      '.......Ss.......',
-      '.......SS.......',
-      '........S.......',
-    ],
-  },
-  crossbow: { rows: CROSSBOW },
-  blaster: { rows: BLASTER },
-  'plasma-blaster': {
-    rows: BLASTER,
-    colors: {
-      S: 0x7a4bb5,
-      s: 0xb98bee,
-      d: 0x46296f,
-      C: 0xd3269c,
-      c: 0xff7be0,
-    },
-  },
-  'dragon-crossbow': {
-    rows: CROSSBOW,
-    colors: {
-      S: 0xb02a24,
-      s: 0xf0644a,
-      d: 0x6e1a20,
-      n: 0xdca02a,
-      N: 0x8e5a18,
-      e: 0xffd27a,
-    },
-  },
-  banana: {
-    rows: [
-      '................',
-      '............NN..',
-      '............yN..',
-      '...........yyY..',
-      '...........yyY..',
-      '..........ywyY..',
-      '..........ywyY..',
-      'N........ywyyY..',
-      'NY......ywyyYY..',
-      '.yy....ywyyyY...',
-      '.yyyyyywyyyYY...',
-      '..yywwwyyyYY....',
-      '...yyyyyyYY.....',
-      '.....YYYY.......',
-      '................',
-    ],
-  },
   drumstick: {
     rows: [
       '................',
@@ -662,44 +605,31 @@ export const ICONS: Readonly<Record<IconId, IconDefinition>> = {
       '................',
     ],
   },
-  wizard: {
-    rows: [
-      '.........PP.....',
-      '.......PPpP.....',
-      '......PppP......',
-      '.....PppppP.....',
-      '.....PppppP.....',
-      '....PppppppP....',
-      '....yyyyyyyY....',
-      '.PPPPPPPPPPPPPP.',
-      '...PtkttttkTP...',
-      '....tkttttkT....',
-      '....eetttTeE....',
-      '...eeeetTeeEE...',
-      '...eeeeeeeeEE...',
-      '....eeeeeeEE....',
-      '.....eeeeEE.....',
-      '.......eE.......',
-    ],
+  wizard: { rows: WIZARD },
+  sorcerer: {
+    rows: WIZARD,
+    colors: { P: 0x2d63c8, p: 0x5caaff, y: 0xffffff, Y: 0xa9f3ff, e: 0xc8e4ff, E: 0x7fa8d8 },
   },
-  rogue: {
+  rogue: { rows: ROGUE },
+  assassin: { rows: ROGUE, colors: { g: 0xc23a52, G: 0x6e1a2c, R: 0x2c2638 } },
+  berserker: {
     rows: [
-      '.......Gg.......',
-      '......GggG......',
-      '....GGgggGGG....',
-      '...GggggggggG...',
-      '..GgggGGGGgggG..',
-      '..GggGkkkkGggG..',
-      '.GggGkkkkkkGggG.',
-      '.GggkwwkkwwkggG.',
-      '.GggkkwkkwkkggG.',
-      '.GggRRRRRRRRggG.',
-      '.GggGRRRRRRGggG.',
-      '..GggGRRRRGggG..',
-      '..GgggGGGGgggG..',
-      '.GGgggggggggGGG.',
-      'GgggGgggggGggggG',
-      'GGGGGGGGGGGGGGGG',
+      '.e............e.',
+      '.ee..ssssss..ee.',
+      '.eeessnnnnsseeE.',
+      '..eSsnnnnnnsSE..',
+      '...ssnnnnnnss...',
+      '...sssssssssS...',
+      '...kSttkkttSk...',
+      '...kttkttkttk...',
+      '...kttttttttk...',
+      '...rrttTTttrr...',
+      '...rrrttttrrR...',
+      '...rrrrkkrrRR...',
+      '....rrrrrrRR....',
+      '....RrrrrRRR....',
+      '.....RRrrRR.....',
+      '.......RR.......',
     ],
   },
   sword: {
@@ -744,7 +674,427 @@ export const ICONS: Readonly<Record<IconId, IconDefinition>> = {
     ],
   },
 
+  forest: {
+    rows: [
+      '.......gg.......',
+      '......gggG......',
+      '.....gggggG.....',
+      '....ggwgggGG....',
+      '...ggggggggGG...',
+      '.....gggggG.....',
+      '....gggggggG....',
+      '...ggwgggggGG...',
+      '..gggggggggGGG..',
+      '....ggggggGG....',
+      '...ggggggggGG...',
+      '..ggwgggggggGG..',
+      '.ggggggggggGGGG.',
+      '.......nN.......',
+      '......nnNN......',
+      '................',
+    ],
+  },
+  desert: {
+    rows: [
+      '...........yyy..',
+      '..........yyyyy.',
+      '....gg....ywyyY.',
+      '....gG....yyyyY.',
+      '.gg.gG.....yYY..',
+      '.gG.gG..g.......',
+      '.gGGgG.gG.......',
+      '..GGgG.gG.......',
+      '....gGGgG.......',
+      '....gGGG..eeee..',
+      '....gG..eeeeeee.',
+      '..eegGeeeeeeeEEE',
+      'eeeegGeeeeeEEEEE',
+      'eeeeEEEeeEEEEEnn',
+      'eEEEEEEEEEEEnnnn',
+      '................',
+    ],
+  },
+  graveyard: {
+    rows: [
+      '................',
+      '.....ssssss.....',
+      '....ssssssSS....',
+      '...sswssssSSd...',
+      '...swsskksSSd...',
+      '...ssskkssSSd...',
+      '...skkkkkkSSd...',
+      '...skkkkkkSSd...',
+      '...ssskkssSSd...',
+      '...ssskkssSSd...',
+      '...ssskkssSSd...',
+      '...sssssssSSd...',
+      '...sssssssSSd...',
+      '.gGssssssSSSdgG.',
+      'gggGgggGggGggGgG',
+      '................',
+    ],
+  },
+  portal: {
+    rows: [
+      '.....pppppp.....',
+      '...ppPPPPPPpp...',
+      '..pPPkkkkkkPPp..',
+      '.pPkkkppppkkkPp.',
+      '.pPkkpPPPPpkkPp.',
+      'pPkkpPkkkkPpkkPp',
+      'pPkpPkkwwkkPpkPp',
+      'pPkpPkwwwwkPpkPp',
+      'pPkpPkkwwkkPpkPp',
+      'pPkpPkkkkkPpkkPp',
+      'pPkkpPPkkPpkkkPp',
+      '.pPkkppppppkkPp.',
+      '.pPkkkkkkkkkkPp.',
+      '..pPPkkkkkkPPp..',
+      '...ppPPPPPPpp...',
+      '.....pppppp.....',
+    ],
+  },
+  moai: {
+    rows: [
+      '................',
+      '.....RRRRRR.....',
+      '....RrrrrrRR....',
+      '....ssssssSS....',
+      '...sssssssSSd...',
+      '...sddddsdddd...',
+      '...sdccdsdccd...',
+      '...sssssssSSd...',
+      '..ssssswssSSdd..',
+      '..sssssswsSSdd..',
+      '...ssssswsSSd...',
+      '...sssddddSSd...',
+      '...sssssssSSd...',
+      '....sssssSSd....',
+      '....ddddddddd...',
+      '................',
+    ],
+  },
+  'golden-key': { rows: KEY },
+  'grave-key': { rows: KEY, colors: { y: 0xb4c8f4, Y: 0x6f86c0 } },
+  microwave: {
+    rows: [
+      '................',
+      '................',
+      '................',
+      '.wwwwwwwwwwwwww.',
+      '.wSSSSSSSSsssss.',
+      '.wSkkkkkkSsggsS.',
+      '.wSkyyyykSssssS.',
+      '.wSyyywyySsdsdS.',
+      '.wSyywyyySssssS.',
+      '.wSkyyyykSsdsdS.',
+      '.wSkkkkkkSssssS.',
+      '.wSSSSSSSSsssSS.',
+      '.SSSSSSSSSSSSSS.',
+      '..dd........dd..',
+      '................',
+      '................',
+    ],
+  },
+  cage: {
+    rows: [
+      '.......ss.......',
+      '......s..s......',
+      '.......ss.......',
+      '....ssssssSS....',
+      '...sSdSdSdSdS...',
+      '..sSSSSSSSSSSd..',
+      '..s.s.s.s.S.d...',
+      '..s.s.s.s.S.d...',
+      '..s.s.yyys..d...',
+      '..s.s.yky.S.d...',
+      '..s.s.yyy.S.d...',
+      '..s.s.s.s.S.d...',
+      '..s.s.s.s.S.d...',
+      '..sSSSSSSSSSSd..',
+      '..dddddddddddd..',
+      '................',
+    ],
+  },
+  bush: {
+    rows: [
+      '................',
+      '......ggg.......',
+      '....gggwgGG.....',
+      '...ggwggggGGg...',
+      '..ggggrgggGGGg..',
+      '.gggggggggggGGG.',
+      '.ggkkkkkkkkkgGG.',
+      'gggkyykkkyykggGG',
+      'ggrkyykkkyykgGGG',
+      'gggkkkkkkkkkggGG',
+      '.gggggggggggrGG.',
+      '.GggwgggrgggGGG.',
+      '..GGGgggggGGGG..',
+      '...GGGGGGGGGG...',
+      '......nN........',
+      '................',
+    ],
+  },
+  temple: {
+    rows: [
+      '................',
+      '.......yy.......',
+      '.....sswwSS.....',
+      '...sssswwSSSS...',
+      '.sssssssSSSSSSd.',
+      '.dddddddddddddd.',
+      '..ss..ss..SS....',
+      '..sS..sS..Sd....',
+      '..sS..sS..Sd.sS.',
+      '..sS..sS..Sd.sS.',
+      '..sS..sS..Sd.sS.',
+      '..sS..sS..Sd.sS.',
+      '..ss..ss..SS.sS.',
+      '.ssssssssSSSSSd.',
+      'ssssssssSSSSSSSd',
+      '................',
+    ],
+  },
+  mushroom: {
+    rows: [
+      '................',
+      '.....pppppp.....',
+      '...pppcccpppP...',
+      '..pppcwwcpppPP..',
+      '.ppcppccpppcPPP.',
+      '.pcwcppppppwcPP.',
+      '.ppcpppcwcppcPP.',
+      '.pppppppcppppPP.',
+      '..PPPPPPPPPPPP..',
+      '.....eeeeEE.....',
+      '....kekekeEE....',
+      '.....eeeeEE.....',
+      '.....eeeeEE.....',
+      '....eeeeeEEE....',
+      '.....EEEEEE.....',
+      '................',
+    ],
+  },
+  oasis: {
+    rows: [
+      '......gg..gg....',
+      '...ggggGggggg...',
+      '..gGGgggGGGgGg..',
+      '..g..ggnggG..g..',
+      '....gG.nN.gG....',
+      '....g..nN..g....',
+      '.......nN.......',
+      '......nN........',
+      '......nN........',
+      '...cccnNcccc....',
+      '.cccccccccccCC..',
+      'cccwwccccccCCCC.',
+      'CcccccwwwcccCCC.',
+      '.CCCcccccCCCCC..',
+      '...CCCCCCCCC....',
+      '................',
+    ],
+  },
+  pyramid: {
+    rows: [
+      '................',
+      '.......yy.......',
+      '.......yY.......',
+      '......tteT......',
+      '.....tttTTT.....',
+      '.....ttttTT.....',
+      '....tttttTTT....',
+      '...tttttttTTT...',
+      '...ttttttTTTT...',
+      '..ttttkkttTTTT..',
+      '.tttttkkttTTTTT.',
+      '.ttttkkkktTTTTT.',
+      'tttttkkkktTTTTTT',
+      'TTTTTkkkkTTTTTTT',
+      '................',
+      '................',
+    ],
+  },
+  crypt: {
+    rows: [
+      '.......bb.......',
+      '......bcwb......',
+      '.......bb.......',
+      '.....ssssSS.....',
+      '...ssssssSSSS...',
+      '.ssssssssSSSSSd.',
+      '.dddddddddddddd.',
+      '..sssssssSSSSd..',
+      '..sskkkkkkkSSd..',
+      '..ssksskSSkSSd..',
+      '..ssksskSSkSSd..',
+      '..sskskkkSkSSd..',
+      '..ssksskSSkSSd..',
+      '..ssksskSSkSSd..',
+      '.ssssssssSSSSSd.',
+      '................',
+    ],
+  },
+  crown: {
+    rows: [
+      '................',
+      '................',
+      '.......yy.......',
+      '......ywwy......',
+      '.y.....yy.....y.',
+      'ywy...yyyy...ywy',
+      '.yy..yyyyyy..yy.',
+      '.yyyyyywyyyyyyY.',
+      '.yyyyywyyyyyyYY.',
+      '.yyyywyyyyyyYYY.',
+      '.yrryyybbyyyrrY.',
+      '.yrryyybbyyyrrY.',
+      '.yyyyyyyyyyYYYY.',
+      '.YYYYYYYYYYYYYY.',
+      '................',
+      '................',
+    ],
+  },
+  fist: {
+    rows: [
+      '................',
+      '......tt.tt.....',
+      '...tt.tTttTtt...',
+      '..ttTttTttTttT..',
+      '..ttTttTttTttT..',
+      '..ttTttTttTttT..',
+      '.tttttttttttTT..',
+      '.tttttttttttTT..',
+      '.ttTTTTTttttTT..',
+      '.tttttttTtttTT..',
+      '..ttttttTttTT...',
+      '..TtttttttTTT...',
+      '...rrrrrrrRR....',
+      '...rrrrrrrRR....',
+      '...RRRRRRRRR....',
+      '................',
+    ],
+  },
+  chest: {
+    rows: [
+      '................',
+      '................',
+      '..nnyynnnnyynn..',
+      '.nnnyynnnnyynnN.',
+      '.nnnyynnnnyynnN.',
+      '.nnnyynnnnyynnN.',
+      '.NNNYYNyyNYYNNN.',
+      '.kkkkkkyykkkkkk.',
+      '.nnnyynykynyynN.',
+      '.nnnyynyynnyynN.',
+      '.nnnyynnnnyynnN.',
+      '.nnnyynnnnyynnN.',
+      '.nnnyynnnnyynnN.',
+      '.NNNYYNNNNYYNNN.',
+      '................',
+      '................',
+    ],
+  },
+  dice: {
+    rows: [
+      '................',
+      '......wwww......',
+      '....wwwwwwww....',
+      '..wwwwwkkwwwww..',
+      '.wwwwwwkkwwwwww.',
+      '.eewwwwwwwwwwSS.',
+      '.eeeewwwwwwSSSS.',
+      '.eekeeewwSSSSkS.',
+      '.eeeeeeeSSSSSSS.',
+      '.eeeekeeSSkSSSS.',
+      '.eeeeeeeSSSSSSS.',
+      '.eeeeeekSSSSkSS.',
+      '..eeeeeeSSSSSS..',
+      '....eeeeSSSS....',
+      '......eeSS......',
+      '................',
+    ],
+  },
+  'two-weapons': {
+    rows: [
+      'ss............ss',
+      'swS..........Sws',
+      '.swS........Sws.',
+      '..swS......Sws..',
+      '...swS....Sws...',
+      '....swS..Sws....',
+      '.....swSSws.....',
+      '......swws......',
+      '......swws......',
+      '.yy..SwsswS..yy.',
+      '..yySws..swSyy..',
+      '...yys....syy...',
+      '..nnyy....yynn..',
+      '.nn..yy..yy..nn.',
+      'yY............Yy',
+      '................',
+    ],
+  },
+  storm: {
+    rows: [
+      '................',
+      '..eeeeeeeeee....',
+      '.eEEEEEEEEEEe...',
+      '.eE........Ee...',
+      '............Ee..',
+      '...eeeeeeeeEe...',
+      '..eEEEEEEEEe....',
+      '.eE.............',
+      '.eE..eeeeee.....',
+      '..eeeEEEEEEe....',
+      '...EEE....Ee....',
+      '.....eeeeeEe....',
+      '....eEEEEEe.....',
+      '....eE..........',
+      '.....eeeee......',
+      '................',
+    ],
+  },
+
   // Small ones that stand in a line of text.
+  lock: {
+    rows: [
+      '..sssss..',
+      '.sS...Ss.',
+      '.s.....s.',
+      'yyyyyyyyY',
+      'yyyykyyyY',
+      'yyykkkyyY',
+      'yyyykyyyY',
+      'yyyyyyyyY',
+      'YYYYYYYYY',
+    ],
+  },
+  flag: {
+    rows: [
+      'nr.......',
+      'nrrrrr...',
+      'nrrrrrrr.',
+      'nrrrrrrrr',
+      'nrrrrrR..',
+      'nrRRR....',
+      'n........',
+      'n........',
+      'N........',
+    ],
+  },
+  check: {
+    rows: [
+      '.......gg',
+      '......ggG',
+      '.....ggG.',
+      'gg..ggG..',
+      'ggGggG...',
+      '.gggG....',
+      '..gG.....',
+    ],
+  },
   coin: {
     rows: [
       '..yyyy..',

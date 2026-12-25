@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createBanana } from '../core/createBanana';
+import { createShape } from '../core/createShape';
 import { createOutlineMaterial } from '../core/inkOutline';
 import { mergeParts } from '../core/mergeParts';
 import type { PlayerStats } from '../core/PlayerStats';
@@ -13,13 +14,21 @@ import {
   SHURIKEN_EMISSIVE_INTENSITY,
 } from '../data/effects';
 import { PLAYER_SIZE } from '../data/player';
+import { BONE_SHAPE, FLASK_SHAPE } from '../data/shapes';
 import {
   ARROW_LENGTH,
   ARROW_RADIUS,
   BANANA_LENGTH,
   BEAM_LENGTH,
   BEAM_RADIUS,
+  BONE_LENGTH,
+  BULLET_LENGTH,
+  BULLET_RADIUS,
   FIREBALL_RADIUS,
+  FLASK_HEIGHT,
+  ICE_LENGTH,
+  ICE_RADIUS,
+  LOB_HEIGHT,
   PROJECTILE_RADIUS,
   SHURIKEN_RADIUS,
 } from '../data/weapons';
@@ -44,10 +53,24 @@ const LOOKS: Readonly<Record<ProjectileShape, Look>> = {
     // Only thickened, so that the halo of a long shape does not stick out far at its ends.
     1.1,
   ),
-  banana: createBananaLook(),
+  // The solid ones lie flat, but tilted against the axis of the spin, or the camera would hardly see
+  // them turn.
+  banana: createToonLook(createBanana(), BANANA_LENGTH, Math.PI / 2 - 0.3),
+  bone: createToonLook(createShape(BONE_SHAPE), BONE_LENGTH, Math.PI / 2 - 0.3),
+  flask: createToonLook(createShape(FLASK_SHAPE), FLASK_HEIGHT, 0.5),
   beam: createLook(
     new THREE.CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, BEAM_LENGTH, 6).rotateX(Math.PI / 2),
     1.1,
+  ),
+  bullet: createLook(
+    new THREE.CapsuleGeometry(BULLET_RADIUS, BULLET_LENGTH, 3, 6).rotateX(Math.PI / 2),
+    1.15,
+  ),
+  ice: createLook(
+    new THREE.OctahedronGeometry(1)
+      .scale(ICE_RADIUS, ICE_RADIUS, ICE_LENGTH / 2)
+      .rotateZ(Math.PI / 4),
+    1.25,
   ),
   // Coarse enough that its spin makes it flicker.
   fireball: {
@@ -64,6 +87,8 @@ const LOOKS: Readonly<Record<ProjectileShape, Look>> = {
 const WHITE = new THREE.Color(0xffffff);
 /** Keeps the descent toward a target straight below finite. */
 const MIN_DISTANCE = 0.01; // Units.
+/** Shorter throws would look like dropping it. */
+const MIN_LOB_DISTANCE = 1.5; // Units.
 const UP = new THREE.Vector3(0, 1, 0);
 /** Above the ground, of a shot by a player who stands on it. */
 const FLIGHT_HEIGHT = PLAYER_SIZE / 2; // Units.
@@ -79,12 +104,12 @@ export class Projectile {
   /** Factor on its size, and on that of its explosion and effects. */
   scale = 1;
   damage = 0;
-  /** From 0 to 1. */
-  critChance = 0;
   /** Distance left before the projectile expires. */
   remainingRange = 0;
   /** Enemies it can still pass through. */
   remainingPierces = 0;
+  /** Enemies it can still fly on to, see `BounceDefinition`. */
+  remainingBounces = 0;
   /** Enemies already hit, so that passing through one damages it only once. */
   readonly hitEnemies: Enemy[] = [];
   /** Where the latest hit landed on the enemy's surface. */
@@ -114,6 +139,8 @@ export class Projectile {
   /** Above the ground: where it was launched, or where it is on the way back. */
   private height = 0;
   private travelled = 0;
+  /** Length of the arc in which it flies over everyone, or 0. */
+  private arcLength = 0;
   /** Units per second squared. Only those that come back are slowed down. */
   private deceleration = 0;
   /** Angle between the flight and the straight way back, at its beginning. */
@@ -134,6 +161,11 @@ export class Projectile {
     return this.mesh.position;
   }
 
+  /** Whether it flies over everyone, and only does something where it lands. */
+  get isLobbed(): boolean {
+    return this.arcLength > 0;
+  }
+
   /** Whether it has flown as far as it can. */
   get isSpent(): boolean {
     return this.remainingRange <= 0 || this.speed <= 0;
@@ -151,6 +183,13 @@ export class Projectile {
     this.position.addScaledVector(this.direction, distance);
     this.settle(dt);
     return distance;
+  }
+
+  /** Flies on toward somebody else, for up to `range` units. */
+  bounce(target: Readonly<THREE.Vector3>, range: number): void {
+    this.remainingBounces--;
+    this.remainingRange = range;
+    this.direction.subVectors(target, this.position).setY(0).normalize();
   }
 
   /** From now on it comes back, and can hit everyone again. */
@@ -176,7 +215,7 @@ export class Projectile {
     const swing = this.swing * Math.min(1, remaining / this.returnDistance);
     this.direction.subVectors(home, this.position).setY(0).normalize().applyAxisAngle(UP, swing);
     this.position.addScaledVector(this.direction, distance);
-    // Climbs up to a player on a platform.
+    // Climbs up to a player in the air.
     const homeHeight = home.y - this.terrain.getHeightAt(home.x, home.z);
     this.height += (homeHeight - this.height) * (distance / remaining);
     this.settle(dt);
@@ -195,10 +234,14 @@ export class Projectile {
       position.x - direction.x * distance,
       position.z - direction.z * distance,
     );
-    return (
-      ground +
-      Math.max(FLIGHT_HEIGHT, this.height - this.descent * (this.travelled - distance))
-    );
+    const travelled = this.travelled - distance;
+    if (this.isLobbed) {
+      // From the hand to the ground, over a parabola in between.
+      const share = Math.min(1, travelled / this.arcLength);
+      const arc = 4 * LOB_HEIGHT * this.arcLength * share * (1 - share);
+      return ground + this.height * (1 - share) + arc;
+    }
+    return ground + Math.max(FLIGHT_HEIGHT, this.height - this.descent * travelled);
   }
 
   /**
@@ -218,14 +261,14 @@ export class Projectile {
     this.mesh.scale.setScalar(this.scale);
     this.radius = (weapon.projectileRadius ?? PROJECTILE_RADIUS) * this.scale;
     this.speed = weapon.projectileSpeed;
-    this.damage = stats.hitDamage;
-    this.critChance = stats.critChance;
-    this.remainingRange = stats.range;
+    this.damage = stats.damageOf(weapon);
+    this.remainingRange = stats.rangeOf(weapon);
     // Brings it to a stop right at the end of its range.
-    this.deceleration = weapon.returnFlight ? this.speed ** 2 / (2 * stats.range) : 0;
+    this.deceleration = weapon.returnFlight ? this.speed ** 2 / (2 * this.remainingRange) : 0;
     // Outward on both sides of a fan.
     this.swing = (weapon.returnFlight?.swing ?? 0) * (angle < 0 ? -1 : 1);
     this.remainingPierces = weapon.piercing ?? 0;
+    this.remainingBounces = weapon.bounce?.count ?? 0;
     this.hitEnemies.length = 0;
     this.trailCooldown = 0;
     const { geometry, halo, materials, emissiveIntensity, coreColor } =
@@ -245,11 +288,16 @@ export class Projectile {
     this.travelled = 0;
     this.direction.subVectors(target, origin).setY(0);
     const distance = this.direction.length();
-    // A shot from the air or a platform must be down at the target, or it would seem to miss it.
+    // A shot from the air must be down at the target, or it would seem to miss it.
     // Straight below there is no distance, but it still has to come down.
     this.descent =
       Math.max(0, this.height - FLIGHT_HEIGHT) / Math.max(distance, MIN_DISTANCE);
     this.direction.normalize().applyAxisAngle(UP, angle);
+    this.arcLength = 0;
+    if (weapon.zone) {
+      this.arcLength = Math.max(MIN_LOB_DISTANCE, Math.min(distance, this.remainingRange));
+      this.remainingRange = this.arcLength;
+    }
     this.mesh.rotation.y = Math.atan2(this.direction.x, this.direction.z);
     this.alive = true;
   }
@@ -288,13 +336,14 @@ function createLook(geometry: THREE.BufferGeometry, lengthScale: number): Look {
   };
 }
 
-/** Drawn like the characters, with an outline instead of a halo. */
-function createBananaLook(): Look {
-  const banana = createBanana();
-  // Lies flat, but tilted against the axis of the spin, or the camera would hardly see it turn.
-  banana.rotation.x = Math.PI / 2 - 0.3;
-  banana.scale.setScalar(BANANA_LENGTH);
-  const { geometry, material } = mergeParts(new THREE.Group().add(banana));
+/**
+ * Drawn like the characters, with an outline instead of a halo. The object is one unit tall, and
+ * `tilt` turns it over, in radians.
+ */
+function createToonLook(object: THREE.Object3D, size: number, tilt: number): Look {
+  object.rotation.x = tilt;
+  object.scale.setScalar(size);
+  const { geometry, material } = mergeParts(new THREE.Group().add(object));
   return {
     geometry,
     halo: geometry,

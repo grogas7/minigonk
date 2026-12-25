@@ -9,6 +9,12 @@ const GLOW_GAIN = 3;
 /** The pixels of the texture atlases, by their images, because all parts share them. */
 type Atlases = Map<unknown, ImageData | null>;
 
+/** What ties a geometry to the bones. */
+type Skin = { readonly skeleton: THREE.Skeleton; readonly bindMatrix: THREE.Matrix4 };
+
+/** Changes the color that a part has at one of its vertices. */
+export type Recolor = (part: THREE.Mesh, color: THREE.Color) => void;
+
 /**
  * Replaces all meshes in `root` by a single toon-shaded one, with their colors and textures per
  * vertex. glTF has a mesh for every body part, and each one costs a draw call and a skeleton in
@@ -17,6 +23,7 @@ type Atlases = Map<unknown, ImageData | null>;
  */
 export function mergeParts(
   root: THREE.Object3D,
+  recolor?: Recolor,
 ): THREE.Mesh<THREE.BufferGeometry, ToonMaterial> {
   root.updateMatrixWorld(true);
   const parts: THREE.Mesh[] = [];
@@ -25,12 +32,13 @@ export function mergeParts(
       parts.push(node);
     }
   });
-  const skin = parts.find((part) => part instanceof THREE.SkinnedMesh);
+  const skin: Skin | null =
+    parts.find((part) => part instanceof THREE.SkinnedMesh) ?? createSkin(root);
   const toRoot = root.matrixWorld.clone().invert();
   const atlases: Atlases = new Map();
   const merged = mergeGeometries(
     parts.map((part) => {
-      const geometry = copyWithColors(part, atlases);
+      const geometry = copyWithColors(part, atlases, recolor);
       if (skin) {
         bindTo(skin, part, geometry);
       } else {
@@ -63,8 +71,25 @@ export function mergeParts(
   return mesh;
 }
 
+/** For models that have bones, but only rigid parts on them. Null without any bones. */
+function createSkin(root: THREE.Object3D): Skin | null {
+  const bones: THREE.Bone[] = [];
+  root.traverse((node) => {
+    if (node instanceof THREE.Bone) {
+      bones.push(node);
+    }
+  });
+  return bones.length > 0
+    ? { skeleton: new THREE.Skeleton(bones), bindMatrix: new THREE.Matrix4() }
+    : null;
+}
+
 /** Only has the attributes that all parts share, or they could not be merged. */
-function copyWithColors(part: THREE.Mesh, atlases: Atlases): THREE.BufferGeometry {
+function copyWithColors(
+  part: THREE.Mesh,
+  atlases: Atlases,
+  recolor: Recolor | undefined,
+): THREE.BufferGeometry {
   const source = part.geometry;
   const position = source.getAttribute('position');
   const uv = source.hasAttribute('uv') ? source.getAttribute('uv') : null;
@@ -84,6 +109,7 @@ function copyWithColors(part: THREE.Mesh, atlases: Atlases): THREE.BufferGeometr
         if (atlas && uv) {
           color.multiply(readTexel(texel, atlas, uv.getX(i), uv.getY(i)));
         }
+        recolor?.(part, color);
       }
     }
     color.toArray(colors, i * 3);
@@ -101,7 +127,7 @@ function copyWithColors(part: THREE.Mesh, atlases: Atlases): THREE.BufferGeometr
 }
 
 /** Adds the influence of the bones, and moves a part that hangs on one to where the skin is. */
-function bindTo(skin: THREE.SkinnedMesh, part: THREE.Mesh, geometry: THREE.BufferGeometry): void {
+function bindTo(skin: Skin, part: THREE.Mesh, geometry: THREE.BufferGeometry): void {
   const { bones, boneInverses } = skin.skeleton;
   const { count } = geometry.getAttribute('position');
   const indices = new Uint16Array(count * 4);

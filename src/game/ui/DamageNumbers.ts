@@ -4,12 +4,18 @@ import {
   DAMAGE_NUMBER_JITTER,
   DAMAGE_NUMBER_LIFETIME,
   MAX_DAMAGE_NUMBERS,
+  POISON_NUMBER_COLOR,
 } from '../data/effects';
-import type { DamageDealt, GameEvents } from '../entities/GameEvents';
+import type { DamageDealt, DamageKind, GameEvents } from '../entities/GameEvents';
 
-const ENEMY_DAMAGE_COLOR = '#fff';
-const CRIT_DAMAGE_COLOR = '#fc3';
+const ENEMY_DAMAGE_COLORS: Readonly<Record<DamageKind, string>> = {
+  normal: '#fff',
+  crit: '#fc3',
+  poison: POISON_NUMBER_COLOR,
+};
 const PLAYER_DAMAGE_COLOR = '#f33';
+const DODGE_TEXT = 'ISKA';
+const DODGE_COLOR = '#a9f3ff';
 /** Multiples of the size at which the pixel font is sharp. */
 const FONT_SIZE = '32px';
 const CRIT_FONT_SIZE = '48px';
@@ -69,6 +75,9 @@ export class DamageNumbers {
     document.body.append(this.element);
 
     events.on('damage:dealt', this.show);
+    events.on('player:dodged', ({ position }) => {
+      this.write(position, DODGE_TEXT, DODGE_COLOR, false, true);
+    });
   }
 
   /** Keeps the numbers at their place in the world while the camera moves. */
@@ -88,11 +97,25 @@ export class DamageNumbers {
     this.element.remove();
   }
 
-  private readonly show = ({ position, amount, target, isCrit = false }: DamageDealt): void => {
+  private readonly show = ({ position, amount, target, kind }: DamageDealt): void => {
+    const isPlayer = target === 'player';
+    // Upgrades produce fractional damage.
+    const text = `${Math.round(amount * 10) / 10}`;
+    const color = isPlayer ? PLAYER_DAMAGE_COLOR : ENEMY_DAMAGE_COLORS[kind];
+    this.write(position, text, color, kind === 'crit', isPlayer);
+  };
+
+  private write(
+    position: Readonly<THREE.Vector3>,
+    text: string,
+    color: string,
+    isCrit: boolean,
+    isImportant: boolean,
+  ): void {
     // All numbers live equally long, so the next one is always the oldest. When the pool is
-    // exhausted, only a hit on the player is important enough to cut it short.
+    // exhausted, only what happens to the player is important enough to cut it short.
     const number = this.numbers[this.nextIndex];
-    if (!number || (number.visible && target === 'enemy')) {
+    if (!number || (number.visible && !isImportant)) {
       return;
     }
     this.nextIndex = (this.nextIndex + 1) % this.numbers.length;
@@ -103,10 +126,8 @@ export class DamageNumbers {
     number.position.z += THREE.MathUtils.randFloatSpread(2 * DAMAGE_NUMBER_JITTER);
 
     const { anchor, label } = number;
-    // Upgrades produce fractional damage.
-    label.textContent = `${Math.round(amount * 10) / 10}`;
-    label.style.color =
-      target === 'player' ? PLAYER_DAMAGE_COLOR : isCrit ? CRIT_DAMAGE_COLOR : ENEMY_DAMAGE_COLOR;
+    label.textContent = text;
+    label.style.color = color;
     label.style.fontSize = isCrit ? CRIT_FONT_SIZE : FONT_SIZE;
     number.animationIndex = number.animationIndex === 0 ? 1 : 0;
     label.style.animationName = (isCrit ? CRIT_ANIMATIONS : ANIMATIONS)[number.animationIndex];
@@ -116,7 +137,7 @@ export class DamageNumbers {
     number.visible = true;
     // Not left to `update`, which no longer runs after the hit that ends the run.
     this.place(number);
-  };
+  }
 
   private place({ position, anchor }: DamageNumber): void {
     this.projected.copy(position).project(this.camera);

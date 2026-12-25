@@ -10,6 +10,13 @@ import './menus.css';
 
 type MetaProgressView = Readonly<Pick<MetaProgress, 'totalCoins' | 'getUpgradeLevel'>>;
 
+export type MetaShopCallbacks = {
+  readonly onPurchase: (upgrade: MetaUpgradeDefinition) => void;
+  readonly onStart: () => void;
+  readonly onOpenQuests: () => void;
+  readonly onOpenSettings: () => void;
+};
+
 /** Sells permanent upgrades between runs; removes itself once the player continues. */
 export class MetaShopScreen {
   private readonly element: HTMLDivElement;
@@ -21,9 +28,7 @@ export class MetaShopScreen {
   constructor(
     upgrades: readonly MetaUpgradeDefinition[],
     meta: MetaProgressView,
-    onPurchase: (upgrade: MetaUpgradeDefinition) => void,
-    onStart: () => void,
-    onOpenSettings: () => void,
+    { onPurchase, onStart, onOpenQuests, onOpenSettings }: MetaShopCallbacks,
   ) {
     this.meta = meta;
     this.onPurchase = onPurchase;
@@ -41,6 +46,7 @@ export class MetaShopScreen {
         body: upgrades.map((upgrade, index) => this.createCard(upgrade, index)),
         footer: [
           createButton('button', onOpenSettings, 'AYARLAR'),
+          createButton('button button--blue', onOpenQuests, 'GÖREVLER'),
           createButton(
             'button button--green',
             () => {

@@ -31,6 +31,9 @@ const GROUND_CLEARANCE = 0.4; // Units.
 const SIGHT_SAMPLES = 24;
 /** The first of them: right at the target, the slope it stands on would tilt the view too much. */
 const FIRST_SIGHT_SAMPLE = 3;
+/** Beyond this, the camera would look at the head of the player only. */
+const MAX_TILTED_PITCH = 1.36; // Radians.
+const TILT_SHARPNESS = { up: 11, down: 3 }; // Higher is faster.
 /** Differences in degrees too small to see, at which the field of view stops changing. */
 const FIELD_OF_VIEW_TOLERANCE = 0.01;
 
@@ -63,6 +66,8 @@ export class OrbitCamera {
   private lookUp = 0;
   private currentYaw = 0;
   private currentPitch = DEFAULT_PITCH;
+  /** Added to the pitch because of the hills. */
+  private tilt = 0;
   private currentDistance = DEFAULT_DISTANCE;
   private desiredYaw = this.currentYaw;
   private desiredPitch = this.currentPitch;
@@ -83,6 +88,14 @@ export class OrbitCamera {
   /** Rotation around Y: at 0 the camera looks toward -Z, and it grows counterclockwise. */
   get yaw(): number {
     return this.currentYaw;
+  }
+
+  /** Jumps to the target instead of following it there, after the target has done the same. */
+  snap(): void {
+    this.center.copy(this.target.position);
+    this.lookUp = 0;
+    this.tilt = this.neededTilt();
+    this.place();
   }
 
   /** The mouse listeners belong to `Input`, which removes them itself. */
@@ -117,6 +130,7 @@ export class OrbitCamera {
     this.currentPitch += (this.desiredPitch - this.currentPitch) * turn;
     this.lookUp += (this.targetHeight() * JUMP_LOOK_UP - this.lookUp) * follow;
     this.updateFieldOfView(step);
+    this.updateTilt(step);
     this.place();
 
     // Added after aiming, so that shaking moves the view without turning it.
@@ -162,37 +176,57 @@ export class OrbitCamera {
     camera.updateProjectionMatrix();
   }
 
+  /** Follows the hills: quickly when one gets in the way, and slowly back. */
+  private updateTilt(dt: number): void {
+    const desired = this.neededTilt();
+    const sharpness = desired > this.tilt ? TILT_SHARPNESS.up : TILT_SHARPNESS.down;
+    this.tilt += (desired - this.tilt) * (1 - Math.exp(-sharpness * dt));
+  }
+
   private place(): void {
-    const horizontal = Math.cos(this.currentPitch) * this.currentDistance;
+    const pitch = this.currentPitch + this.tilt;
+    const horizontal = Math.cos(pitch) * this.currentDistance;
     this.camera.position.set(
       this.center.x + Math.sin(this.currentYaw) * horizontal,
-      this.center.y + Math.sin(this.currentPitch) * this.currentDistance,
+      this.center.y + Math.sin(pitch) * this.currentDistance,
       this.center.z + Math.cos(this.currentYaw) * horizontal,
     );
-    this.riseAboveHills();
+    this.stayAboveGround();
     this.aim.copy(this.target.position);
     this.aim.y += this.lookUp;
     this.camera.lookAt(this.aim);
   }
 
-  /** Lifts the camera until neither the camera nor the target is behind a hill. */
-  private riseAboveHills(): void {
-    const { center, camera, options } = this;
-    const { position } = camera;
-    let height = position.y;
+  /**
+   * How much more steeply the camera has to look down, so that neither it nor the target is behind a
+   * hill. Turning around the target keeps the distance, while a cliff right behind the player would
+   * lift the camera far into the sky.
+   */
+  private neededTilt(): number {
+    const { center, options, currentPitch, currentDistance } = this;
+    let pitch = currentPitch;
     for (let i = FIRST_SIGHT_SAMPLE; i <= SIGHT_SAMPLES; i++) {
-      const share = i / SIGHT_SAMPLES;
+      const distance = (i / SIGHT_SAMPLES) * currentDistance;
+      if (distance > Math.cos(pitch) * currentDistance) {
+        break;
+      }
       const ground = options.terrain.getHeightAt(
-        center.x + (position.x - center.x) * share,
-        center.z + (position.z - center.z) * share,
+        center.x + Math.sin(this.currentYaw) * distance,
+        center.z + Math.cos(this.currentYaw) * distance,
       );
-      // As high as the view has to start to pass right above this point.
-      height = Math.max(height, center.y + (ground + GROUND_CLEARANCE - center.y) / share);
+      pitch = Math.max(pitch, Math.atan2(ground + GROUND_CLEARANCE - center.y, distance));
     }
-    position.y = height;
+    return Math.max(0, Math.min(MAX_TILTED_PITCH, pitch) - currentPitch);
   }
 
-  /** Units above the ground, whether in the air or on a platform. */
+  /** While the tilt is still on its way. */
+  private stayAboveGround(): void {
+    const { position } = this.camera;
+    const ground = this.options.terrain.getHeightAt(position.x, position.z);
+    position.y = Math.max(position.y, ground + GROUND_CLEARANCE);
+  }
+
+  /** Units above the ground, while in the air. */
   private targetHeight(): number {
     const { x, z } = this.target.position;
     return this.options.motion.feet - this.options.terrain.getHeightAt(x, z);

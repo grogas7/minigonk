@@ -3,19 +3,15 @@ import { GROUND_HEIGHT } from '../data/arena';
 import {
   AMBIENT_COLOR,
   AMBIENT_INTENSITY,
-  GROUND_LIGHT_COLOR,
   SHADOW_BIAS,
   SHADOW_CASTER_HEIGHT,
   SHADOW_DISTANCE,
   SHADOW_MAP_SIZE,
   SHADOW_RECEIVER_DEPTH,
   SHADOW_RECEIVER_HEIGHT,
-  SKY_LIGHT_COLOR,
-  SKY_LIGHT_INTENSITY,
-  SUN_COLOR,
   SUN_DIRECTION,
-  SUN_INTENSITY,
 } from '../data/graphics';
+import type { Mood } from '../data/scenery';
 
 /** From the middle of the shadows to the sun. Only the direction shows. */
 const SUN_OFFSET = new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z).setLength(
@@ -25,14 +21,15 @@ const SUN_OFFSET = new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIREC
 /** The sun, which is the only light with shadows, and the light of the sky and the ground. */
 export class ArenaLights {
   readonly root = new THREE.Group();
-  private readonly sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
+  private readonly sun = new THREE.DirectionalLight();
+  private readonly sky = new THREE.HemisphereLight();
   /** Turns directions of the world into those of the shadow map, and back. */
   private readonly toShadowMap = new THREE.Quaternion();
   private readonly fromShadowMap = new THREE.Quaternion();
   /** Reused every frame. */
   private readonly middle = new THREE.Vector3();
 
-  constructor() {
+  constructor(mood: Mood) {
     this.sun.position.copy(SUN_OFFSET);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
@@ -45,9 +42,19 @@ export class ArenaLights {
     this.root.add(
       this.sun,
       this.sun.target,
-      new THREE.HemisphereLight(SKY_LIGHT_COLOR, GROUND_LIGHT_COLOR, SKY_LIGHT_INTENSITY),
+      this.sky,
       new THREE.AmbientLight(AMBIENT_COLOR, AMBIENT_INTENSITY),
     );
+    this.setMood(mood);
+  }
+
+  /** Changes the colors. The sun stays where it is, because the shadow map is fitted to it. */
+  setMood(mood: Mood): void {
+    this.sun.color.set(mood.sunColor);
+    this.sun.intensity = mood.sunIntensity;
+    this.sky.color.set(mood.skyLightColor);
+    this.sky.groundColor.set(mood.groundLightColor);
+    this.sky.intensity = mood.skyLightIntensity;
   }
 
   /** Moves the area with shadows to this position. */

@@ -26,27 +26,36 @@ export type PropPlacement = {
 /** Faces steeper than this, as the vertical part of their normal, are not on top of a shape. */
 const TOP_NORMAL = 0.7;
 
+export type ShapeColors = {
+  /** Of the primitive shape. */
+  readonly color: number;
+  /** Factors on the colors of the model, for red, green and blue. */
+  readonly tint?: readonly [red: number, green: number, blue: number];
+  /** Of the level faces, instead of those of the model. */
+  readonly cover?: number;
+};
+
 /** The shape of a motionless model, or a primitive one if the model is missing. */
 export class PropShape {
   readonly geometry: THREE.BufferGeometry;
   readonly material: THREE.MeshStandardMaterial;
   private readonly ownsGeometry: boolean;
 
-  /** `color` is the one of the primitive shape, `topColor` the one of level faces. */
-  constructor(assets: AssetLoader, model: ModelId, color: number, topColor?: number) {
+  constructor(assets: AssetLoader, model: ModelId, colors: ShapeColors) {
     const geometry = assets.getStillGeometry(model);
+    const isRepainted = colors.tint !== undefined || colors.cover !== undefined;
     // The geometries of the models belong to the AssetLoader.
-    this.ownsGeometry = !geometry || topColor !== undefined;
+    this.ownsGeometry = !geometry || isRepainted;
     this.geometry = geometry ?? createFallback(MODELS[model].size);
-    if (geometry && topColor !== undefined) {
-      this.geometry = paintTop(geometry.clone(), topColor);
+    if (geometry && isRepainted) {
+      this.geometry = repaint(geometry.clone(), colors);
     }
     this.material = geometry
       ? new THREE.MeshStandardMaterial({
           vertexColors: true,
           roughness: assets.getRoughness(model),
         })
-      : new THREE.MeshStandardMaterial({ color });
+      : new THREE.MeshStandardMaterial({ color: colors.color });
   }
 
   dispose(): void {
@@ -87,13 +96,18 @@ export function createPropInstances(
   return mesh;
 }
 
-function paintTop(geometry: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
-  const color = new THREE.Color(hex);
+function repaint(
+  geometry: THREE.BufferGeometry,
+  { tint: [red, green, blue] = [1, 1, 1], cover }: ShapeColors,
+): THREE.BufferGeometry {
+  const coverColor = cover === undefined ? null : new THREE.Color(cover);
   const normal = geometry.getAttribute('normal');
   const colors = geometry.getAttribute('color');
   for (let i = 0; i < normal.count; i++) {
-    if (normal.getY(i) > TOP_NORMAL) {
-      colors.setXYZ(i, color.r, color.g, color.b);
+    if (coverColor && normal.getY(i) > TOP_NORMAL) {
+      colors.setXYZ(i, coverColor.r, coverColor.g, coverColor.b);
+    } else {
+      colors.setXYZ(i, colors.getX(i) * red, colors.getY(i) * green, colors.getZ(i) * blue);
     }
   }
   return geometry;

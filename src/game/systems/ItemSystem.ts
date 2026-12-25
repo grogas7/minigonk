@@ -1,10 +1,13 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
+import type { GroundPoint } from '../core/GroundPoint';
 import { pickRandom } from '../core/pickRandom';
-import type { Terrain } from '../core/Terrain';
-import { CHESTS } from '../data/arena';
+import { CHEST_PLACES, LANDMARK_SIZES } from '../data/arena';
+import type { ChestPlacement } from '../data/arena';
+import { CHEST_GLINT_DISTANCE, CHEST_GLINT_INTERVAL } from '../data/effects';
 import { CHEST_OPEN_DISTANCE, CHEST_SKILL_CHANCE, ITEMS, RARITIES } from '../data/items';
 import type { ItemDefinition, ItemRarity } from '../data/items';
+import type { Arena } from '../entities/Arena';
 import { Chest } from '../entities/Chest';
 import type { Enemy } from '../entities/Enemy';
 import type { GameEvents } from '../entities/GameEvents';
@@ -16,29 +19,29 @@ const MAX_DT = 1 / 30;
 /** Owns the chests, opens them near the player and hands out what is inside. */
 export class ItemSystem {
   private readonly scene: THREE.Scene;
-  private readonly terrain: Terrain;
+  private readonly arena: Arena;
   private readonly player: Player;
   private readonly events: EventBus<GameEvents>;
   private readonly skills: SkillSystem;
-  private readonly chests: Chest[];
-  /** How often each item was found, by its id. */
-  private readonly counts = new Map<string, number>();
+  private readonly chests: Chest[] = [];
+  /** Seconds until they sparkle again. */
+  private glintCooldown = 0;
 
   constructor(
     scene: THREE.Scene,
     player: Player,
     events: EventBus<GameEvents>,
-    terrain: Terrain,
+    arena: Arena,
     skills: SkillSystem,
   ) {
     this.scene = scene;
-    this.terrain = terrain;
+    this.arena = arena;
     this.player = player;
     this.events = events;
     this.skills = skills;
-    this.chests = CHESTS.map((placement) => new Chest(placement, terrain));
-    scene.add(...this.chests.map(({ root }) => root));
+    this.placeChests();
     events.on('enemy:died', this.dropChest);
+    events.on('stage:entered', this.placeChests);
   }
 
   update(dt: number): void {
@@ -55,41 +58,104 @@ export class ItemSystem {
         this.chests.splice(i, 1);
       } else if (
         !chest.isOpen &&
-        // Includes the height, so that nobody opens a chest from below its platform.
+        // Includes the height, so that nobody opens a chest from below its cliff.
         chest.position.distanceTo(this.player.position) < CHEST_OPEN_DISTANCE
       ) {
         this.open(chest);
       }
     }
+    this.glintCooldown -= step;
+    if (this.glintCooldown <= 0) {
+      this.glintCooldown = CHEST_GLINT_INTERVAL;
+      this.glint();
+    }
   }
 
-  /** Only elites leave chests, and only for lucky players. */
-  private readonly dropChest = ({ isElite, position, yaw }: Enemy): void => {
-    if (isElite && Math.random() < this.player.stats.luck) {
-      const chest = new Chest({ x: position.x, z: position.z, yaw }, this.terrain);
-      this.chests.push(chest);
-      this.scene.add(chest.root);
+  /** Closed chests sparkle, but only those that the player has almost found. */
+  private glint(): void {
+    for (const { isOpen, position } of this.chests) {
+      if (!isOpen && position.distanceTo(this.player.position) < CHEST_GLINT_DISTANCE) {
+        this.events.emit('chest:glinted', { position });
+      }
+    }
+  }
+
+  /**
+   * At random places, instead of what is left from the stage before. Nothing points them out: the
+   * player has to look for them.
+   */
+  private readonly placeChests = (): void => {
+    for (const { root } of this.chests) {
+      root.removeFromParent();
+    }
+    this.chests.length = 0;
+    const { count, hilltopCount, hilltopHeight, minDistance, spacing } = CHEST_PLACES;
+    const { clearance, maxSlope } = CHEST_PLACES;
+    const { terrain, layout } = this.arena;
+    const isFar = (a: GroundPoint, b: GroundPoint, distance: number): boolean =>
+      Math.hypot(a.x - b.x, a.z - b.z) > distance;
+    for (let i = 0; i < count; i++) {
+      const spot = this.arena.pickRandomSpot(
+        clearance,
+        maxSlope,
+        (place) =>
+          isFar(place, this.player.position, minDistance) &&
+          this.chests.every(({ position }) => isFar(place, position, spacing)) &&
+          layout.structures.every((structure) =>
+            isFar(place, structure, LANDMARK_SIZES[structure.kind].radius),
+          ) &&
+          (i >= hilltopCount || terrain.getHeightAt(place.x, place.z) > hilltopHeight),
+      );
+      if (spot) {
+        this.addChest({ ...spot, yaw: Math.random() * Math.PI * 2 });
+      }
     }
   };
+
+  /** Elites leave chests for lucky players, and hidden bosses always leave a special one. */
+  private readonly dropChest = ({ isElite, position, yaw, definition }: Enemy): void => {
+    const placement = { x: position.x, z: position.z, yaw };
+    if (definition.bossRank === 'hidden') {
+      this.addChest(placement, 'epic');
+    } else if (isElite && Math.random() < this.player.stats.luck) {
+      this.addChest(placement);
+    }
+  };
+
+  private addChest(placement: ChestPlacement, rarity: ItemRarity | null = null): void {
+    const chest = new Chest(placement, this.arena.terrain, rarity);
+    this.chests.push(chest);
+    this.scene.add(chest.root);
+  }
 
   private open(chest: Chest): void {
     chest.open();
     this.events.emit('chest:opened', chest);
-    if (Math.random() < CHEST_SKILL_CHANCE) {
+    if (!chest.rarity && Math.random() < CHEST_SKILL_CHANCE) {
       this.skills.grantRandom();
       return;
     }
-    const item = pickItem(this.player.stats.luck);
+    const item = chest.rarity ? pickItemOf(chest.rarity) : pickItem(this.player.stats.luck);
     if (item) {
       this.collect(item);
     }
   }
 
-  private collect(item: ItemDefinition): void {
-    const count = (this.counts.get(item.id) ?? 0) + 1;
-    this.counts.set(item.id, count);
-    this.player.applyItem(item);
-    this.events.emit('item:collected', { item, count });
+  /** Adds an item, or lets the player decide if there is no room for it. */
+  collect(item: ItemDefinition): void {
+    if (!this.player.stats.hasRoomFor(item)) {
+      this.events.emit('item:found', item);
+      return;
+    }
+    this.player.addItem(item);
+    this.events.emit('item:collected', { item, count: this.player.stats.itemCount(item) });
+  }
+
+  /** Gives an item away with all of its copies, and takes another one instead. */
+  swap(item: ItemDefinition, given: ItemDefinition): void {
+    this.player.removeItem(given);
+    this.events.emit('item:lost', given);
+    this.collect(item);
   }
 }
 

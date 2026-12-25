@@ -1,9 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { Input } from '../core/Input';
 import type { OrbitCamera } from '../core/OrbitCamera';
-import { levelAt } from '../core/Terrain';
-import type { Terrain } from '../core/Terrain';
-import { RAMP_SLOPE } from '../data/arena';
+import type { Slope, Terrain } from '../core/Terrain';
 import { DASH_TRAIL_INTERVAL } from '../data/effects';
 import {
   DASH_COOLDOWN,
@@ -14,17 +12,21 @@ import {
   HOVER_DURATION,
   HOVER_GRAVITY_MULT,
   JUMP_VELOCITY,
+  MAX_WALK_SLOPE,
   PLAYER_SIZE,
+  SLIDE_SPEED,
   STEP_HEIGHT,
 } from '../data/player';
 import type { GameEvents } from '../entities/GameEvents';
 import type { Player } from '../entities/Player';
 
 const MAX_DT = 1 / 30;
+/** The steepest cliffs that the ground has, and more. */
+const MAX_SLIDE_SLOPE = 4;
 
 /**
- * Walks, dashes, jumps and hovers the player. The edge of the arena, props and the sides of
- * platforms are up to BoundarySystem.
+ * Walks, dashes, jumps and hovers the player over the hills. Nobody walks up a cliff, but everyone
+ * can slide down. The edge of the arena and the props are up to BoundarySystem.
  */
 export class MovementSystem {
   private readonly player: Player;
@@ -38,6 +40,10 @@ export class MovementSystem {
   private hoverTimeLeft = 0;
   /** Granted by every jump and fall off an edge, and used up by its hover. */
   private canHover = false;
+  /** Down a cliff, on which there is no hold for a jump. */
+  private isSliding = false;
+  /** Reused for every step. */
+  private readonly way = { x: 0, z: 0 };
 
   constructor(
     player: Player,
@@ -62,7 +68,7 @@ export class MovementSystem {
       this.moveVertically(step, 0);
       return;
     }
-    const distance = this.moveHorizontally(step, this.updateDash(step));
+    const distance = this.moveHorizontally(step, this.updateDash(step)) + this.slide(step);
     this.moveVertically(step, distance);
   }
 
@@ -74,7 +80,7 @@ export class MovementSystem {
     if (player.isDashing) {
       if (this.dashTimeLeft <= 0 || !input.isDashHeld) {
         player.isDashing = false;
-        this.dashCooldown = DASH_COOLDOWN;
+        this.dashCooldown = DASH_COOLDOWN * player.stats.dashCooldown;
       }
     } else {
       this.dashCooldown = Math.max(0, this.dashCooldown - step);
@@ -107,7 +113,7 @@ export class MovementSystem {
     const axis = this.input.getAxis();
     if (axis.x === 0 && axis.y === 0) {
       // Without a chosen direction, a dash goes where the player faces.
-      player.move(
+      this.walk(
         Math.sin(player.heading) * dashDistance,
         Math.cos(player.heading) * dashDistance,
       );
@@ -117,24 +123,83 @@ export class MovementSystem {
     // Input "up" points away from the camera, which is -Z at a yaw of 0.
     const sin = Math.sin(this.view.yaw);
     const cos = Math.cos(this.view.yaw);
-    player.move(
+    this.walk(
       (axis.x * cos - axis.y * sin) * distance,
       (-axis.x * sin - axis.y * cos) * distance,
     );
     return distance;
   }
 
+  /** As far as the cliffs let the player go, or else along them. */
+  private walk(dx: number, dz: number): void {
+    const { player, way } = this;
+    way.x = dx;
+    way.z = dz;
+    if (this.isBlocked()) {
+      const { x, z } = player.position;
+      const slope = this.terrain.getSlopeAt(x + dx, z + dz, FOOT_RADIUS);
+      this.removeClimb(slope);
+      if (this.isBlocked()) {
+        way.x = 0;
+        way.z = 0;
+      }
+    }
+    player.move(way.x, way.z);
+  }
+
+  /** Whether the ground rises too much at the end of the way. */
+  private isBlocked(): boolean {
+    const { player, way } = this;
+    const distance = Math.hypot(way.x, way.z);
+    if (distance === 0) {
+      return false;
+    }
+    const { x, z } = player.position;
+    // Not the feet, which are still where they were before BoundarySystem has moved the player.
+    const level = player.isGrounded ? this.terrain.getHeightAt(x, z) : player.feet;
+    const rise = this.terrain.getHeightAt(x + way.x, z + way.z) - level;
+    return rise > (player.isGrounded ? distance * MAX_WALK_SLOPE : STEP_HEIGHT);
+  }
+
+  /** Leaves only the part of the way that leads along the slope. */
+  private removeClimb({ x, z }: Slope): void {
+    const { way } = this;
+    const steepness = Math.hypot(x, z);
+    if (steepness === 0) {
+      return;
+    }
+    const climb = Math.max(0, (way.x * x + way.z * z) / steepness);
+    way.x -= (x / steepness) * climb;
+    way.z -= (z / steepness) * climb;
+  }
+
+  /** Down a cliff that the player stands on. Returns the distance covered. */
+  private slide(step: number): number {
+    const { player } = this;
+    const { x, z } = player.position;
+    const slope = this.terrain.getSlopeAt(x, z, FOOT_RADIUS);
+    const steepness = Math.hypot(slope.x, slope.z);
+    this.isSliding = player.isGrounded && steepness > MAX_WALK_SLOPE;
+    if (!this.isSliding) {
+      return 0;
+    }
+    // Along the cliff, so that a steeper one is not faster to cross.
+    const distance = (SLIDE_SPEED * step) / Math.hypot(1, steepness);
+    player.position.x -= (slope.x / steepness) * distance;
+    player.position.z -= (slope.z / steepness) * distance;
+    return distance;
+  }
+
   private moveVertically(step: number, distance: number): void {
     const { player } = this;
-    // The height that a ramp can change by within this step.
-    const climb = player.isGrounded ? distance * RAMP_SLOPE : 0;
-    // Before falling, or a fast fall could skip the surface.
-    this.findGround(player.feet + STEP_HEIGHT, climb);
-    if (this.input.consumeJump() && !player.isDead) {
+    player.groundLevel = this.terrain.getHeightAt(player.position.x, player.position.z);
+    // Always consumed: a press on a cliff must not cause a jump at its foot.
+    if (this.input.consumeJump() && !player.isDead && !this.isSliding) {
       this.jumpOrHover();
     }
     if (player.isGrounded) {
-      if (player.feet - player.groundLevel <= STEP_HEIGHT + climb) {
+      // Down a cliff, the player keeps to its face instead of falling along it.
+      if (player.feet - player.groundLevel <= STEP_HEIGHT + distance * MAX_SLIDE_SLOPE) {
         this.standOnGround();
         return;
       }
@@ -157,23 +222,13 @@ export class MovementSystem {
       return;
     }
     this.standOnGround();
-    // While rising, a ramp only lifts the player: landing would swallow the jump.
+    // While rising, a hill only lifts the player: landing would swallow the jump.
     if (player.velocityY <= 0) {
       player.velocityY = 0;
       player.isGrounded = true;
       player.isHovering = false;
       this.hoverTimeLeft = 0;
     }
-  }
-
-  private findGround(maxLevel: number, climb: number): void {
-    const { player } = this;
-    const { x, z } = player.position;
-    const surface = this.terrain.findSurface(x, z, FOOT_RADIUS, maxLevel, maxLevel + climb);
-    player.groundLevel = surface
-      ? levelAt(surface, x, z)
-      : this.terrain.getHeightAt(x, z);
-    player.platform = surface?.platform ?? null;
   }
 
   private standOnGround(): void {
@@ -184,7 +239,8 @@ export class MovementSystem {
     const { player } = this;
     if (player.isGrounded) {
       player.isGrounded = false;
-      player.velocityY = JUMP_VELOCITY;
+      // The height grows with the square of the speed.
+      player.velocityY = JUMP_VELOCITY * Math.sqrt(player.stats.jumpHeight);
       this.canHover = true;
     } else if (this.canHover) {
       this.canHover = false;

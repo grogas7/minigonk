@@ -1,4 +1,5 @@
-import { BOSS, RUNNER, SHOOTER, SLIME, TANK } from './enemies';
+import { BOSS } from './bosses';
+import type { BossDefinition } from './bosses';
 import type { EnemyDefinition } from './enemies';
 
 export type WaveDefinition = {
@@ -16,31 +17,23 @@ export const SPAWN_DISTANCE = 15; // Units from the player.
  */
 export const LEFT_BEHIND_DISTANCE = 60; // Units.
 export const WAVE_DURATION = 60; // Seconds.
-/** A boss that is due while another one is alive waits for its death. */
+/** Between the mini bosses of a stage. One that is due while another is alive waits for its death. */
 export const BOSS_INTERVAL = 60; // Seconds.
+/** From the beginning of a stage until its boss comes, instead of the mini boss due then. */
+export const STAGE_BOSS_TIME = 360; // Seconds.
 
-/** Shares of the enemy types among regular spawns; each mix adds up to 1. */
-type EnemyMix = {
+/**
+ * Shares of the enemy types among regular spawns, from a moment on. Timed separately from the
+ * waves, because the two change at different moments.
+ */
+export type EnemyMix = {
   readonly startTime: number; // Seconds.
-  readonly slime: number;
-  readonly runner: number;
-  readonly tank: number;
-  readonly shooter: number;
+  /** They add up to 1. A pack counts as one. */
+  readonly shares: readonly [EnemyShare, ...EnemyShare[]];
 };
-
-const FIRST_MIX: EnemyMix = { startTime: 0, slime: 1, runner: 0, tank: 0, shooter: 0 };
-
-/** Timed separately from the waves, because the two change at different moments. */
-const LATER_MIXES: readonly EnemyMix[] = [
-  { startTime: 90, slime: 0.7, runner: 0.3, tank: 0, shooter: 0 },
-  // The shooters take their share evenly from the other types.
-  { startTime: 120, slime: 0.595, runner: 0.255, tank: 0, shooter: 0.15 },
-  { startTime: 180, slime: 0.425, runner: 0.255, tank: 0.17, shooter: 0.15 },
-  { startTime: 240, slime: 0.4, runner: 0.24, tank: 0.16, shooter: 0.2 },
-  { startTime: 360, slime: 0.32, runner: 0.24, tank: 0.24, shooter: 0.2 },
-  // The last mix stays for the rest of the run, so that every type keeps appearing.
-  { startTime: 420, slime: 0.24, runner: 0.24, tank: 0.32, shooter: 0.2 },
-];
+type EnemyShare = readonly [enemy: EnemyDefinition, share: number];
+/** In the order of their times. */
+export type EnemyMixes = readonly [EnemyMix, ...EnemyMix[]];
 
 /** The hand-tuned opening. Once it is over, `waveAt` keeps raising the difficulty. */
 const OPENING_WAVES: readonly WaveDefinition[] = [
@@ -92,21 +85,22 @@ export function waveAt(index: number): WaveDefinition {
 }
 
 /** The type of a regular enemy spawned at `time`. `roll` is a random number in [0, 1). */
-export function enemyAt(time: number, roll: number): EnemyDefinition {
-  let mix = FIRST_MIX;
-  for (const candidate of LATER_MIXES) {
+export function enemyAt(mixes: EnemyMixes, time: number, roll: number): EnemyDefinition {
+  let [mix] = mixes;
+  for (const candidate of mixes) {
     if (time >= candidate.startTime) {
       mix = candidate;
     }
   }
-
-  if (roll < mix.tank) {
-    return TANK;
+  let rest = roll;
+  for (const [enemy, share] of mix.shares) {
+    rest -= share;
+    if (rest < 0) {
+      return enemy;
+    }
   }
-  if (roll < mix.tank + mix.runner) {
-    return RUNNER;
-  }
-  return roll < mix.tank + mix.runner + mix.shooter ? SHOOTER : SLIME;
+  // Only after rounding errors.
+  return mix.shares[0][0];
 }
 
 /** Factor on the HP of a regular enemy spawned at `time`. Bosses grow on their own. */
@@ -115,8 +109,8 @@ export function enemyHpMultiplierAt(time: number): number {
   return 1 + minutes * ENEMY_HP_GROWTH.perMinute;
 }
 
-/** The boss with the given number, counted from 1. */
-export function bossAt(number: number): EnemyDefinition {
+/** The mini boss of a stage with the given number, counted from 1. */
+export function bossAt(number: number): BossDefinition {
   const growthSteps = Math.max(0, number - LAST_BASE_HP_BOSS);
   return { ...BOSS, hp: Math.round(BOSS.hp * BOSS_HP_GROWTH ** growthSteps) };
 }

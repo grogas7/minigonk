@@ -29,6 +29,11 @@ export class PickupSystem {
     this.events = events;
     this.terrain = terrain;
     events.on('enemy:died', this.dropXp);
+    events.on('stage:entered', () => {
+      for (const orb of [...this.active]) {
+        this.despawn(orb);
+      }
+    });
   }
 
   update(dt: number): void {
@@ -55,7 +60,7 @@ export class PickupSystem {
         const step = Math.min(maxStep, distance) / distance;
         orb.position.x += dx * step;
         orb.position.z += dz * step;
-        // Orbs at the foot of a platform rise through its rock to a player on top.
+        // Orbs at the foot of a cliff rise to a player on top of it.
         const y =
           orb.position.y + (this.player.groundLevel + orb.radius - orb.position.y) * step;
         // The straight way there can lead through a hill.

@@ -432,3 +432,26 @@ body {
 .pips__pip--filled {
   background: var(--accent);
 }
+
+/* Bars: the fill slides in from the left, without a new layout. */
+
+.bar {
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #1c2321;
+  border: var(--px) solid var(--ink);
+}
+
+.bar__fill {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.2s steps(6);
+}
+
+.bar__label {
+  position: absolute;
+  inset: calc(-1 * var(--px)) 0 0;
+  font-weight: 700;
+  text-align: center;
+}

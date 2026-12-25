@@ -1,38 +1,36 @@
 import * as THREE from 'three';
 import type { AssetLoader } from '../core/AssetLoader';
+import type { Layout } from '../core/createLayout';
 import { createNoise } from '../core/createNoise';
 import type { Terrain } from '../core/Terrain';
-import {
-  CLIFF_COLOR,
-  CLIFF_MOSS_COLOR,
-  LANDMARK_CUTAWAY,
-  LANDMARK_SEED,
-  LANDMARK_SIZES,
-  LANDMARKS,
-} from '../data/arena';
-import type { LandmarkDefinition, LandmarkKind } from '../data/arena';
+import { CLIFF_COLOR, LANDMARK_CUTAWAY, LANDMARK_SEED } from '../data/arena';
+import type { LandmarkKind } from '../data/arena';
 import type { ModelId } from '../data/models';
 import type { Obstacle } from './ArenaProps';
 import type { Cutaway } from './Cutaway';
 import { Masonry } from './Masonry';
-import type { Stone } from './Masonry';
 import { createPropInstances, PropShape } from './PropInstances';
 import type { PropPlacement } from './PropInstances';
+import {
+  addArchRing,
+  addBlock,
+  addColumn,
+  addPier,
+  addRubble,
+  ARCH_STONES,
+  COLUMN_DRUMS,
+  FOUNDATION,
+  random,
+  Site,
+} from './Site';
+import { STRUCTURE_BUILDERS } from './structureBuilders';
 
-/** How deep the walls reach into the ground. */
-const FOUNDATION = 0.6; // Units.
-/** How deep the rocks stand in the ground, as a share of their height. */
-const ROCK_SINK = 0.06;
-const COLUMN_SIDES = 9;
-const COLUMN_DRUMS = 4;
-/** Width of the square ends of a column, relative to its shaft. */
-const COLUMN_BASE = 1.3;
-const ARCH_STONES = 9;
-const RUBBLE_SIZE = { min: 0.25, max: 0.65 }; // Units.
+/** Of the models that are made of the rock of the biome. All others keep their colors. */
+const ROCK_MODELS: ReadonlySet<ModelId> = new Set(['cliffRidge', 'cliffCrag', 'cliffBoulder']);
 
 /**
- * The structures to find one's way by. The walls and the floors have one draw call each, and so
- * has every model of rock.
+ * The buildings to find one's way by, and those of the hidden structures. The walls and the floors
+ * have one draw call each, and so has every model.
  */
 export class ArenaLandmarks {
   readonly root = new THREE.Group();
@@ -40,22 +38,31 @@ export class ArenaLandmarks {
 
   private readonly disposables: { dispose(): void }[] = [];
 
-  constructor(assets: AssetLoader, terrain: Terrain, cutaway: Cutaway) {
+  constructor(
+    assets: AssetLoader,
+    terrain: Terrain,
+    { scenery, landmarks, structures }: Layout,
+    cutaway: Cutaway,
+  ) {
     const noise = createNoise(LANDMARK_SEED);
-    const walls = new Masonry(noise);
-    const floors = new Masonry(noise);
-    const rocks = new Map<ModelId, PropPlacement[]>();
+    const walls = new Masonry(noise, scenery.rock);
+    const floors = new Masonry(noise, scenery.rock);
+    const models = new Map<ModelId, PropPlacement[]>();
     const obstacles: Obstacle[] = [];
-    for (const landmark of LANDMARKS) {
-      BUILDERS[landmark.kind](new Site(landmark, terrain, walls, floors, rocks, obstacles));
+    for (const landmark of [...landmarks, ...structures]) {
+      BUILDERS[landmark.kind](
+        new Site(landmark, terrain, { walls, floors, models, obstacles }),
+      );
     }
     this.obstacles = obstacles;
 
     cutaway.applyToProp(this.addStones(walls), LANDMARK_CUTAWAY);
     // Not cut open: they hide nobody, and the player would seem to stand in a hole.
     this.addStones(floors);
-    for (const [model, placements] of rocks) {
-      const shape = new PropShape(assets, model, CLIFF_COLOR, CLIFF_MOSS_COLOR);
+    for (const [model, placements] of models) {
+      const { tint, cover } = scenery.rock;
+      const colors = ROCK_MODELS.has(model) ? { tint, cover } : {};
+      const shape = new PropShape(assets, model, { color: CLIFF_COLOR, ...colors });
       cutaway.applyToProp(shape.material, LANDMARK_CUTAWAY);
       const mesh = createPropInstances(shape, placements);
       this.root.add(mesh);
@@ -81,82 +88,7 @@ export class ArenaLandmarks {
   }
 }
 
-/** Where a landmark is built. Positions are relative to its middle, and turn with it. */
-class Site {
-  private readonly landmark: LandmarkDefinition;
-  private readonly terrain: Terrain;
-  private readonly walls: Masonry;
-  private readonly floors: Masonry;
-  private readonly rocks: Map<ModelId, PropPlacement[]>;
-  private readonly obstacles: Obstacle[];
-  private readonly frame = new THREE.Matrix4();
-  /** Height of the ground in the middle. */
-  private readonly level: number;
-
-  constructor(
-    landmark: LandmarkDefinition,
-    terrain: Terrain,
-    walls: Masonry,
-    floors: Masonry,
-    rocks: Map<ModelId, PropPlacement[]>,
-    obstacles: Obstacle[],
-  ) {
-    this.landmark = landmark;
-    this.terrain = terrain;
-    this.walls = walls;
-    this.floors = floors;
-    this.rocks = rocks;
-    this.obstacles = obstacles;
-    this.level = terrain.getHeightAt(landmark.x, landmark.z);
-    this.frame.makeRotationY(landmark.yaw).setPosition(landmark.x, this.level, landmark.z);
-  }
-
-  get radius(): number {
-    return LANDMARK_SIZES[this.landmark.kind].radius;
-  }
-
-  addStone(stone: Stone): void {
-    this.walls.add(stone, this.frame);
-  }
-
-  /** For stones that are level with the ground. */
-  addFloorStone(stone: Stone): void {
-    this.floors.add(stone, this.frame);
-  }
-
-  /** `height` is the one of the rock, which stands on the ground wherever it is. */
-  addRock(model: ModelId, x: number, z: number, height: number, stretch: number): void {
-    const world = this.toWorld(x, z);
-    const list = this.rocks.get(model) ?? [];
-    this.rocks.set(model, list);
-    list.push({
-      ...world,
-      // The models are about as wide as they are tall.
-      y: this.terrain.getLowestHeightAround(world.x, world.z, (height * stretch) / 2) -
-        height * ROCK_SINK,
-      yaw: random(0, Math.PI * 2),
-      scale: height,
-      stretch,
-    });
-  }
-
-  block(x: number, z: number, radius: number): void {
-    this.obstacles.push({ ...this.toWorld(x, z), radius });
-  }
-
-  /** Height of the lowest ground below something this wide, relative to the middle. */
-  groundAt(x: number, z: number, radius: number): number {
-    const world = this.toWorld(x, z);
-    return this.terrain.getLowestHeightAround(world.x, world.z, radius) - this.level;
-  }
-
-  private toWorld(x: number, z: number): { x: number; z: number } {
-    const point = new THREE.Vector3(x, 0, z).applyMatrix4(this.frame);
-    return { x: point.x, z: point.z };
-  }
-}
-
-const BUILDERS: Readonly<Record<LandmarkKind, (site: Site) => void>> = {
+const LANDMARK_BUILDERS: Readonly<Record<LandmarkKind, (site: Site) => void>> = {
   obelisk: buildObelisk,
   temple: buildTemple,
   rotunda: buildRotunda,
@@ -166,6 +98,7 @@ const BUILDERS: Readonly<Record<LandmarkKind, (site: Site) => void>> = {
   aqueduct: buildAqueduct,
   crag: buildCrag,
 };
+const BUILDERS = { ...LANDMARK_BUILDERS, ...STRUCTURE_BUILDERS };
 
 /** A tall needle on three steps, with columns at the corners. */
 function buildObelisk(site: Site): void {
@@ -458,8 +391,8 @@ function buildAqueduct(site: Site): void {
 /** A mountain of rock, round enough to walk around it. */
 function buildCrag(site: Site): void {
   const radius = 4.6;
-  site.addRock('cliffCrag', 0, 0, random(9.5, 11), 0.9);
-  site.addRock('cliffRidge', 1.6, 1.2, random(6.5, 8), 0.8);
+  site.addModel('cliffCrag', 0, 0, random(9.5, 11), 0.9);
+  site.addModel('cliffRidge', 1.6, 1.2, random(6.5, 8), 0.8);
   const boulders = 7;
   for (let i = 0; i < boulders; i++) {
     const angle = ((i + random(-0.2, 0.2)) / boulders) * Math.PI * 2;
@@ -467,7 +400,7 @@ function buildCrag(site: Site): void {
     const stretch = 0.95;
     // Its outer side meets the circle that the player bumps into.
     const distance = radius - height * stretch * 0.4;
-    site.addRock(
+    site.addModel(
       i % 2 === 0 ? 'cliffBoulder' : 'cliffRidge',
       Math.cos(angle) * distance,
       Math.sin(angle) * distance,
@@ -476,148 +409,4 @@ function buildCrag(site: Site): void {
     );
   }
   site.block(0, 0, radius);
-}
-
-function addBlock(
-  site: Site,
-  x: number,
-  y: number,
-  z: number,
-  width: number,
-  height: number,
-): void {
-  site.addStone({ x, y, z, width, height, depth: width });
-}
-
-/** `drums` below `COLUMN_DRUMS` leaves a stump. */
-function addColumn(
-  site: Site,
-  x: number,
-  z: number,
-  { width, height, drums = COLUMN_DRUMS }: { width: number; height: number; drums?: number },
-): void {
-  const baseWidth = width * COLUMN_BASE;
-  const endHeight = width * 0.35;
-  const ground = site.groundAt(x, z, baseWidth / 2);
-  addBlock(site, x, ground - FOUNDATION, z, baseWidth, FOUNDATION + endHeight);
-  const drumHeight = (height - ground - 2 * endHeight) / COLUMN_DRUMS;
-  for (let i = 0; i < drums; i++) {
-    const drumWidth = width * (1 - i * 0.04);
-    const topWidth = width * (1 - (i + 1) * 0.04);
-    site.addStone({
-      x,
-      y: ground + endHeight + i * drumHeight,
-      z,
-      width: drumWidth,
-      depth: drumWidth,
-      topWidth,
-      topDepth: topWidth,
-      height: drumHeight,
-      sides: COLUMN_SIDES,
-      yaw: random(0, Math.PI),
-    });
-  }
-  if (drums === COLUMN_DRUMS) {
-    addBlock(site, x, height - endHeight, z, baseWidth, endHeight);
-  }
-  // Between the sides and the corners of the base.
-  site.block(x, z, baseWidth * 0.6);
-}
-
-/** A square pillar of several courses, with a wider stone on top for the arches. */
-function addPier(
-  site: Site,
-  x: number,
-  z: number,
-  { width, height }: { width: number; height: number },
-): void {
-  const courses = 4;
-  const capHeight = 0.35;
-  const courseHeight = (height - capHeight) / courses;
-  for (let i = 0; i < courses; i++) {
-    const y = i === 0 ? -FOUNDATION : i * courseHeight;
-    const courseWidth = width * random(0.94, 1.02);
-    site.addStone({
-      x,
-      y,
-      z,
-      width: courseWidth,
-      depth: courseWidth,
-      height: (i + 1) * courseHeight - y,
-      yaw: random(-0.05, 0.05),
-    });
-  }
-  addBlock(site, x, height - capHeight, z, width * 1.15, capHeight);
-  site.block(x, z, width * 0.6);
-}
-
-type ArchRing = {
-  readonly radius: number; // Of the opening.
-  readonly thickness: number;
-  readonly depth: number;
-};
-
-/** The middle of the arch at the height where it begins. At a yaw of 0 it runs along X. */
-type ArchPlacement = {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly yaw?: number; // Radians.
-};
-
-/** Half a circle of wedges, counted from the end toward +X. Leaves out those before `from`. */
-function addArchRing(
-  site: Site,
-  { x, y, z, yaw = 0 }: ArchPlacement,
-  { radius, thickness, depth }: ArchRing,
-  from = 0,
-): void {
-  const step = Math.PI / ARCH_STONES;
-  const widthPerRadius = 2 * Math.tan(step / 2);
-  for (let i = from; i < ARCH_STONES; i++) {
-    const angle = (i + 0.5) * step;
-    // The one in the middle locks the others, and sticks out.
-    const isKey = i === (ARCH_STONES - 1) / 2;
-    const outer = radius + thickness + (isKey ? 0.2 : 0);
-    const along = Math.cos(angle) * radius;
-    site.addStone({
-      x: x + along * Math.cos(yaw),
-      y: y + Math.sin(angle) * radius,
-      z: z - along * Math.sin(yaw),
-      width: radius * widthPerRadius,
-      topWidth: outer * widthPerRadius,
-      height: outer - radius,
-      depth: depth + (isKey ? 0.2 : 0),
-      roll: angle - Math.PI / 2,
-      yaw,
-    });
-  }
-}
-
-/** Small pieces that have fallen off. Nobody bumps into them, like the pebbles. */
-function addRubble(site: Site, count: number): void {
-  for (let i = 0; i < count; i++) {
-    const angle = random(0, Math.PI * 2);
-    const distance = random(0.35, 1) * site.radius;
-    const x = Math.cos(angle) * distance;
-    const z = Math.sin(angle) * distance;
-    const width = random(RUBBLE_SIZE.min, RUBBLE_SIZE.max);
-    const height = width * random(0.5, 0.8);
-    site.addStone({
-      x,
-      // Partly in the ground.
-      y: site.groundAt(x, z, width / 2) - height * 0.4,
-      z,
-      width,
-      depth: width * random(0.7, 1.2),
-      height,
-      yaw: random(0, Math.PI),
-      roll: random(-0.25, 0.25),
-    });
-  }
-}
-
-/** Continues the sequence that `createNoise` has seeded. */
-function random(min: number, max: number): number {
-  return min + THREE.MathUtils.seededRandom() * (max - min);
 }

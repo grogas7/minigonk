@@ -10,15 +10,11 @@ export const BLOOM = {
   radius: 0.4,
 };
 
-export const SUN_COLOR = 0xffd4a0;
-export const SUN_INTENSITY = 1.2;
+// The colors of the lights change with the biome and the stage, see `Mood` in `scenery.ts`.
+
 /** From the middle of the arena toward the sun. Its length does not matter. */
 export const SUN_DIRECTION = { x: 0.62, y: 0.85, z: 0.32 };
 
-/** Blue from above and orange from below, which makes up for the weak sun. */
-export const SKY_LIGHT_COLOR = 0x9dbbe8;
-export const GROUND_LIGHT_COLOR = 0xd99e4a;
-export const SKY_LIGHT_INTENSITY = 2.4;
 export const AMBIENT_COLOR = 0xffffff;
 export const AMBIENT_INTENSITY = 0.05;
 

@@ -44,6 +44,18 @@ Made for this project from synthesized noise and tones, without any third-party 
   plasma_impact
   dragon_fire
   dragon_impact
+  revolver_fire
+  bone_fire
+  bone_impact
+  lightning
+  frost_fire
+  frost_impact
+  flask_break
+  mine_drop
+  mine_blast
+  tornado_hit
+  magic_fire
+  magic_impact
   crit
   dash
   evolve
@@ -57,25 +69,54 @@ Made for this project from synthesized noise and tones, without any third-party 
   skill_slow
   skill_shield
   ui_banish
+  portal_open
+  portal_enter
+  storm
+  victory
+  poison
+  discover
+  key
+  unlock
+  locked
+  buff
+  quest
+  synergy
+  dodge
+  microwave
+  extra_blast
+  enemy_blast
+  slam
+  boulder
+  thunder
+  boss_windup
+  boss_charge
+  summon
 
 
 3D MODELS
 
 All models are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) and unmodified. The
-colors of the props, the cliffs and the skeletons are changed when the game loads them. The crown
-of the boss, the ring of the wand and the banana are made for this project, without any third-party
-material.
+colors of the props, the cliffs, the skeletons and the clothes of several characters are changed when
+the game loads them.
+
+Everything else is made for this project, without any third-party material: the crown of the bosses,
+the ring of the wand, the banana, all other weapons, the plants and graves of the desert and the
+graveyard, the buildings, and the scorpion, the cactus, the skeleton ball, the ghost, the bat, the
+wasp, the locust, the scarab, the mushrooms, the urn, the pumpkin, the gravewalker, the bush beast
+and the golem.
 
 KayKit Character Pack: Adventurers 2.0 (free version), Kay Lousberg (www.kaylousberg.com)
 (https://kaylousberg.itch.io/kaykit-adventurers)
-  kaykit/adventurers  Knight, Mage, Rogue_Hooded, crossbow_1handed, dagger, shield_round_color,
-                      staff, wand, and their textures
+  kaykit/adventurers  Knight            the warrior and the berserker
+                      Mage              the marksman, the wizard, the zombie and the storm witch
+                      Rogue_Hooded      the runner and the assassin
+                      crossbow_1handed, dagger, shield_round_color, staff, wand, and the textures
 
 KayKit Character Pack: Skeletons 1.1 (free version), Kay Lousberg (www.kaylousberg.com)
 (https://kaylousberg.itch.io/kaykit-skeletons)
   kaykit/skeletons    Skeleton_Minion   the slime
-                      Skeleton_Rogue    the runner
-                      Skeleton_Warrior  the tank and the boss
+                      Skeleton_Rogue    the runner, the grave lord and the cape of the king
+                      Skeleton_Warrior  the tank, the boss, the king and the helmet of the berserker
                       Skeleton_Mage     the shooter
                       Skeleton_Axe, Skeleton_Blade, Skeleton_Shield_Large_A, Skeleton_Staff
 
