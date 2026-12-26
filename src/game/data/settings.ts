@@ -1,4 +1,4 @@
-/** Volumes are linear gains from 0 to 1. */
+/** From 0 to 1. Linear gains, except for the music: see `MUSIC_LEVEL`. */
 export type AudioSettings = {
   readonly master: number;
   readonly sfx: number;
@@ -183,6 +183,11 @@ export const SOUNDS: Readonly<Record<SoundId, SoundDefinition>> = {
 };
 
 export const MUSIC_FILE = 'music/background.ogg';
+/**
+ * Gain of the music at full volume. The file is mastered loud, and plays all the time. Below that, the
+ * gain follows the square of the volume, so that the lower half of the slider can make it really quiet.
+ */
+export const MUSIC_LEVEL = 0.05;
 export const MUSIC_FADE_OUT = 0.4; // Seconds.
 
 /** Further plays of a sound are dropped while this many copies of it are playing. */

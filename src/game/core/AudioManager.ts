@@ -4,6 +4,7 @@ import {
   MAX_VOICES_PER_SOUND,
   MUSIC_FADE_OUT,
   MUSIC_FILE,
+  MUSIC_LEVEL,
   SOUNDS,
 } from '../data/settings';
 import type { AudioSettings, SoundDefinition, SoundId } from '../data/settings';
@@ -194,7 +195,7 @@ export class AudioManager {
     const output = settings.muted ? 0 : settings.master * HEADROOM;
     master.gain.setTargetAtTime(output, now, GAIN_SMOOTHING);
     sfx.gain.setTargetAtTime(settings.sfx, now, GAIN_SMOOTHING);
-    music.gain.setTargetAtTime(settings.music, now, GAIN_SMOOTHING);
+    music.gain.setTargetAtTime(MUSIC_LEVEL * settings.music ** 2, now, GAIN_SMOOTHING);
   }
 
   // Stays registered, because the browser may suspend the audio again later.
