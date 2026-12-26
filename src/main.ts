@@ -60,6 +60,7 @@ import { RepairSystem } from './game/systems/RepairSystem';
 import { SkillSystem } from './game/systems/SkillSystem';
 import { SpawnSystem } from './game/systems/SpawnSystem';
 import { StageSystem } from './game/systems/StageSystem';
+import { StandstillSystem } from './game/systems/StandstillSystem';
 import { StatsSystem } from './game/systems/StatsSystem';
 import { StatusSystem } from './game/systems/StatusSystem';
 import { StructureSystem } from './game/systems/StructureSystem';
@@ -614,6 +615,7 @@ const startRun = (character: CharacterDefinition, stages: Stages): void => {
   game.addUpdater(new RepairSystem(player));
   game.addUpdater(enemyProjectileSystem);
   game.addUpdater(new CollisionSystem(spawnSystem, enemyProjectileSystem, player, events));
+  game.addUpdater(new StandstillSystem(player, hazardSystem, stageSystem, events));
   game.addUpdater(hazardSystem);
   game.addUpdater(particleSystem);
   game.addUpdater(impactSystem);

@@ -47,22 +47,23 @@ const OPENING_WAVES: readonly WaveDefinition[] = [
 /** Values of the first endless wave and their change with every further wave. */
 const ENDLESS = {
   spawnInterval: 0.3,
-  spawnIntervalStep: -0.03,
-  minSpawnInterval: 0.15,
+  spawnIntervalStep: -0.04,
+  // Without so many of them, a strong player kills everyone on arrival.
+  minSpawnInterval: 0.07,
   maxEnemies: 90,
   maxEnemiesStep: 20,
   // Keeps the frame rate playable in very long runs.
   maxEnemiesLimit: 500,
   xpBonus: 2,
-  xpBonusStep: 1,
+  xpBonusStep: 0.5,
 };
 
 /** Keeps regular enemies a threat to the player's compounding upgrades. */
-const ENEMY_HP_GROWTH = { startTime: 300, perMinute: 0.15 };
+const ENEMY_HP_GROWTH = { startTime: 300, perMinute: 0.25 };
 
 /** Bosses up to this one have the base HP; each later one has more than the last. */
 const LAST_BASE_HP_BOSS = 5;
-const BOSS_HP_GROWTH = 1.5;
+const BOSS_HP_GROWTH = 1.3;
 
 /** The wave with the given index, counted from 0. There is no last wave. */
 export function waveAt(index: number): WaveDefinition {
@@ -109,7 +110,7 @@ export function enemyHpMultiplierAt(time: number): number {
   return 1 + minutes * ENEMY_HP_GROWTH.perMinute;
 }
 
-/** The mini boss of a stage with the given number, counted from 1. */
+/** The mini boss with the given number, counted from 1. Later stages begin with a higher one. */
 export function bossAt(number: number): BossDefinition {
   const growthSteps = Math.max(0, number - LAST_BASE_HP_BOSS);
   return { ...BOSS, hp: Math.round(BOSS.hp * BOSS_HP_GROWTH ** growthSteps) };

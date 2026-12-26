@@ -36,6 +36,7 @@ import { toCssColor } from './toCssColor';
 import './hud.css';
 
 const BOSS_COLOR = 0xff6152;
+const STANDSTILL_COLOR = 0xa8d8ff;
 const STORM_COLOR = 0xffb84d;
 const QUEST_COLOR = 0x62e59a;
 const SYNERGY_COLOR = 0xff8ad8; // As in `hud.css`.
@@ -197,6 +198,14 @@ export class Hud {
         title: `Görev tamamlandı: ${name}`,
         description: reward,
         color: QUEST_COLOR,
+      });
+    });
+    events.on('standstill:punished', () => {
+      this.toasts.show({
+        icon: 'storm',
+        title: 'Yerinde durma!',
+        description: 'Yer değiştirene kadar yıldırımlar güçlenir',
+        color: STANDSTILL_COLOR,
       });
     });
     events.on('storm:began', () => {

@@ -198,7 +198,9 @@ export class SpawnSystem {
       this.bringBack(this.miniBoss);
       return;
     }
-    this.miniBoss = this.spawnBoss(bossAt(this.nextBossNumber), this.stage.enemyHp);
+    const { headStart, enemyHp } = this.stage;
+    const number = this.nextBossNumber + Math.floor(headStart / BOSS_INTERVAL);
+    this.miniBoss = this.spawnBoss(bossAt(number), enemyHp);
     this.nextBossNumber++;
   }
 

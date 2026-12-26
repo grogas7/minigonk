@@ -13,6 +13,12 @@ export const POISON_FLASH_COLOR = 0x4fd13a;
 /** Between two moments in which items repair the player. */
 export const REPAIR_INTERVAL = 30; // Seconds.
 
+/**
+ * What the hits take from the enemies only counts for lifesteal up to this share of the player's
+ * maximum HP per second. Without a limit, a weapon that hits a whole crowd makes immortal.
+ */
+export const LIFESTEAL_LIMIT = 0.5;
+
 /** How quickly the model turns into the direction of movement; higher is faster. */
 export const PLAYER_TURN_SHARPNESS = 15;
 

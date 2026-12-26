@@ -102,8 +102,8 @@ type StageStep = {
 
 const STAGE_STEPS: readonly [StageStep, ...StageStep[]] = [
   { headStart: 0, enemyHp: 1, enemyDamage: 1, bossTitle: '', bossHp: 1, bossSize: 1 },
-  { headStart: 120, enemyHp: 1.5, enemyDamage: 1.25, bossTitle: 'Öfkeli ', bossHp: 2, bossSize: 1.1 },
-  { headStart: 240, enemyHp: 2.2, enemyDamage: 1.5, bossTitle: 'Kadim ', bossHp: 3.6, bossSize: 1.25 },
+  { headStart: 240, enemyHp: 2.5, enemyDamage: 1.6, bossTitle: 'Öfkeli ', bossHp: 2.3, bossSize: 1.1 },
+  { headStart: 420, enemyHp: 5, enemyDamage: 2.2, bossTitle: 'Kadim ', bossHp: 4.5, bossSize: 1.25 },
 ];
 
 /** A part of a run, with an arena and a boss of its own. */

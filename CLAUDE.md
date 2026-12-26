@@ -55,6 +55,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `SpawnSystem` | Wave timing, spawn positions, enemy cap | Landed (waves and growing mini bosses from `data/waves.ts`, enemy mixes and the boss of the stage from `data/biomes.ts`; every regular spawn can be an elite, `MAX_ELITES` at a time; brings enemies left behind back to the player; `summon()` adds those that no wave brings) |
 | `BossSystem` | The attacks of the bosses | Landed (each boss uses its `moves` in turns; moves a boss that is busy, instead of `EnemyAISystem`; runs before it) |
 | `HazardSystem` | Blows that a circle on the ground warns of | Landed (of the bosses, and of enemies that blow up when they die; those also hurt other enemies) |
+| `StandstillSystem` | Lightning at a player who stays in one place | Landed (values in `data/standstill.ts`; runs before `HazardSystem`, which strikes) |
 | `WeatherSystem` | Sandstorms | Landed (only in biomes with a `sandstorm`; the witch and the storm temple start some as well) |
 | `StructureSystem` | The hidden places: discovery, keys, what they do, the prompt | Landed (implements the `StructureContext` of `data/structures.ts`) |
 | `BuffSystem` | Stats that change for a while | Landed (values in `data/buffs.ts`) |
@@ -78,7 +79,7 @@ One file per system in `src/game/systems/`. Update the status as they land.
 | `ParticleSystem` | Cosmetic bursts on enemy deaths, player contact, weapon impacts, evolutions, chests and skills, and the trails of dashes and weapons | Landed (one `InstancedMesh`, capped by `MAX_PARTICLES` in `data/effects.ts`) |
 | `ImpactSystem` | Flashes and shockwaves of weapon impacts | Landed (cosmetic; two `InstancedMesh`, each capped by `MAX_IMPACT_LIGHTS`; shockwaves lie on the slope of the ground) |
 | `FireflySystem` | Glowing specks that drift around the player | Landed (cosmetic; one `InstancedMesh` of `FIREFLIES.count` in `data/effects.ts`; those left behind come back on the other side) |
-| `LifestealSystem` | Gives the player a share of the HP that hits take from enemies | Landed (once per frame, from `hpLost` of `damage:dealt`, so overkill heals nothing; includes skills) |
+| `LifestealSystem` | Gives the player a share of the HP that hits take from enemies | Landed (once per frame, from `hpLost` of `damage:dealt`, so overkill heals nothing; includes skills; at most `LIFESTEAL_LIMIT` of the maximum HP counts per second) |
 | `PickupSystem` | XP and item drops, magnet, collection | Landed (XP orbs only) |
 | `ItemSystem` | Opens the chests near the player and applies the item or skill inside | Landed (chests at random places, and those that elites leave for lucky players and hidden bosses always; asks through `item:found` when there is no room) |
 | `SkillSystem` | The active skill: rewards, key press, cooldown, timed effects | Landed (one skill at a time; runs before `EnemyAISystem`, whose `speedMultiplier` it sets; implements the `SkillContext` of `data/skills.ts`) |
@@ -96,6 +97,9 @@ One file per system in `src/game/systems/`. Update the status as they land.
 - On `portal:entered`, `main.ts` rebuilds the arena with `arena.enter(createLayout(next))` and then lets
   `StageSystem.advance()` emit `stage:entered`. **Whoever keeps something that belongs to a place drops it
   on that event**: enemies, projectiles, puddles, orbs, chests, hazards. The player keeps everything.
+- Later stages are harder through `STAGE_STEPS`: factors on HP and damage, and a `headStart` that brings the
+  faster waves and stronger mini bosses at once. `TIERS` count from the first second of a run, when nobody has
+  any upgrades yet, so make the end of a run harder with the stages and not with the tiers.
 - Keep nothing that was read from `Arena` or `Terrain`: read `arena.obstacles` or `terrain.hills` again.
 - `core/createLayout` turns and mirrors the landmarks and the large hills of `data/arena.ts` for every stage,
   and finds random places for the plateaus, the mounds and the structures, which only depend on the seed.
@@ -153,6 +157,15 @@ One file per system in `src/game/systems/`. Update the status as they land.
   the speed also what slows the enemies down.
 - `Enemy.glowColor` and `glowIntensity` set the emissive glow of elites and enraged bosses. All
   instances of an `EnemyBatch` share one glow, so elites have batches of their own.
+
+## Standing still
+
+- Nobody may win without moving. Strong weapons reach `SPAWN_DISTANCE`, so everyone would die on arrival:
+  `StandstillSystem` strikes whoever stays within a small `radius`, harder every time, until they move on.
+- Keep that `radius` small. With 5 units it also hit those who dodge in a small area, up to ten times per run.
+- Lifesteal needs `LIFESTEAL_LIMIT`: a chain that hits 13 enemies could heal 100 HP per second without it.
+- After changing weapons, tomes or enemies, check that a player with maxed upgrades who only stands there still
+  dies, at the latest from the boss, even without the lightning.
 
 ## Bosses and hazards
 
@@ -214,6 +227,8 @@ One file per system in `src/game/systems/`. Update the status as they land.
   must only depend on the stats that it gets, and anything can be taken away again.
 - A new stat needs a field in `UpgradableStats` and `PlayerStats`, its start value in `recompute()`, and the
   system that reads it. Only a `BonusDefinition` may change `hp`, because it is applied just once.
+- Permanent upgrades change `damage` and `fireRate` by a share, never by an amount: the other weapons follow
+  the starting weapon in proportion, so +10 on an aura with 5 damage tripled all of them.
 - HP follow a higher maximum by themselves. `Perks` are what earlier runs have earned.
 - Change them through `Player`, which emits `player:upgraded` and tells when a synergy begins or ends.
 

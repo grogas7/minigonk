@@ -249,6 +249,8 @@ export type GameEvents = {
    * has to drop it now.
    */
   'stage:entered': StageDefinition;
+  /** The player has stayed in one place for too long, and lightning begins to strike there. */
+  'standstill:punished': undefined;
   'storm:began': undefined;
   /** Only for those that are secret, and once per stage. */
   'structure:discovered': StructureDefinition;

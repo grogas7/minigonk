@@ -18,12 +18,14 @@ export const META_UPGRADES: readonly MetaUpgradeDefinition[] = [
     id: 'starting-damage',
     name: 'Başlangıç Hasarı',
     icon: 'sword',
-    description: 'Seviye başına +2 hasar.',
+    description: 'Seviye başına +%15 hasar.',
     maxLevel: 5,
     baseCost: 30,
     costMultiplier: 2,
     apply: (stats, level) => {
-      stats.damage += 2 * level;
+      // A share, because all weapons follow the starting weapon in proportion. A fixed amount would
+      // multiply everything for those who start with many weak hits.
+      stats.damage *= 1 + 0.15 * level;
     },
   },
   {

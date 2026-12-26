@@ -142,7 +142,7 @@ export const TOMES: readonly TomeDefinition[] = [
     kind: 'tome',
     id: 'vampire',
     name: 'Vampir Kitabı',
-    description: 'Düşmanlardan aldığın canın %2’si sana geçer.',
+    description: 'Vurduğun canın %2’si sana geçer, saniyede en çok maks. canının %1’i.',
     icon: 'tome-vampire',
     maxLevel: 5,
     shownStats: ['lifesteal'],

@@ -231,7 +231,7 @@ export const ITEMS: readonly ItemDefinition[] = [
   {
     id: 'demon-blood',
     name: 'Şeytan Kanı',
-    description: '+%3 can çalma',
+    description: '+%3 can çalma, saniyede en çok maks. canının %1,5’i',
     rarity: 'rare',
     icon: 'demon-blood',
     apply: (stats) => {
